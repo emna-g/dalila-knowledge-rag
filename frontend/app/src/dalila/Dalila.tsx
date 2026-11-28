@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  BadgePercent, ChevronDown, ClipboardList, FileCheck2, FileSignature, MapPinned, Mic, Minus, RotateCcw, SendHorizontal, Square, ThumbsDown, ThumbsUp,
+  BadgePercent, ClipboardList, FileCheck2, FileSignature, MapPinned, Mic, Minus, RotateCcw, SendHorizontal, Square, ThumbsDown, ThumbsUp,
   Volume2, X, AlertTriangle,
 } from 'lucide-react'
 import clsx from 'clsx'
 import { api } from '../api'
-import { DICOS_DALILA, LANGUES_DALILA } from '../i18n'
+import { DICOS, LANGUES_DALILA } from '../i18n'
 import { useLangue } from '../langue'
 import type { LangueDalila, ReponseDalila } from '../types'
 import { analyser, Rendu, type Analyse } from './rendu'
@@ -43,13 +43,18 @@ interface Props {
 const HISTORIQUE = 20
 let suivant = 1
 
+/** Textes d'un bouton DANS une réponse : la langue de la réponse quand l'interface l'a (fr, ar ; tunisien -> ar ; en),
+ *  sinon celle du site (allemand, turc). */
+function textesDe(m: { reponse?: { langue?: string | null } }) {
+  const l = m.reponse?.langue
+  return DICOS[(l === 'tn' ? 'ar' : l) as keyof typeof DICOS] ?? null
+}
+
 export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte, onZone, onLot, onCiter, onPreparerDemande }: Props) {
-  const { t: tUI, langue } = useLangue()
-  const [lang, setLang] = useState<LangueDalila>(() => {
-    const v = localStorage.getItem('dalila_lang') ?? ''
-    const anciens: Record<string, LangueDalila> = { aeb: 'tn', arq: 'tn', ayl: 'tn', dz: 'tn', ly: 'tn' }  // anciens codes ; algérien et libyen abandonnés
-    return anciens[v] ?? ((v as LangueDalila) || langue)
-  })
+  // Pas de choix de langue dans le panneau : ses textes suivent la langue du site (fr, ar, en) ; la langue de chaque
+  // question est reconnue par le service, et la réponse est écrite et lue dans cette langue.
+  const { t, langue, rtl } = useLangue()
+  const lang = langue   // langue du site, envoyée au service comme simple indication
   const [messages, setMessages] = useState<Message[]>([])
   const [saisie, setSaisie] = useState('')
   const [occupe, setOccupe] = useState(false)
@@ -60,20 +65,13 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
   const [service, setService] = useState<'pret' | 'prepare' | 'absent' | null>(null)
   const [consentement, setConsentement] = useState(false)
   const [lecture, setLecture] = useState<number | null>(null)
-  const [menuLangue, setMenuLangue] = useState(false)
   const session = useRef<string>(crypto.randomUUID?.() ?? String(Date.now()))
   const fil = useRef<HTMLDivElement>(null)
   const champ = useRef<HTMLTextAreaElement>(null)
   const audio = useRef<HTMLAudioElement | null>(null)
   const enregistreur = useRef<MediaRecorder | null>(null)
   const prochaineParVoix = useRef(false)
-  const rtl = LANGUES_DALILA.find((l) => l.code === lang)?.rtl ?? false
-  // les textes du panneau suivent la langue choisie pour Dalila (arabe et dialectes : textes en arabe)
-  const t = DICOS_DALILA[lang] ?? tUI
-
-  useEffect(() => { localStorage.setItem('dalila_lang', lang) }, [lang])
-  // l'interface change de langue : Dalila suit, sauf si le visiteur a choisi un dialecte
-  useEffect(() => { setLang((l) => (l === 'tn' && langue === 'ar' ? l : langue)) }, [langue])
+  useEffect(() => { try { localStorage.removeItem('dalila_lang') } catch { /* ancien choix de langue : plus utilisé */ } }, [])
 
   /* service prêt ? */
   useEffect(() => {
@@ -120,7 +118,7 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
     arreterLecture()
     setLecture(m.id)
     try {
-      const { wav, note: noteLecture } = await api.voix(m.texte, m.lang)
+      const { wav, note: noteLecture } = await api.voix(m.texte, m.reponse?.langue ?? '')   // la langue reconnue, pas celle du site
       if (!wav) { setLecture(null); setNote({ texte: t.dlPasDeVoix }); return }
       if (noteLecture) setNote({ texte: noteLecture })   // BF8 : dialecte lu par la voix arabe, signalé
       const url = URL.createObjectURL(wav)
@@ -209,7 +207,7 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
     if (occupe) return
     setNote(null); setOccupe(true); setEtat('recherche')
     try {
-      const r = await api.etude(session.current, lang)
+      const r = await api.etude(session.current, [...messages].reverse().find((m) => m.reponse?.langue)?.reponse?.langue ?? lang)
       if (r.session_id) session.current = r.session_id
       setMessages((ms) => [...ms, { id: suivant++, role: 'dalila', texte: r.message, lang, reponse: r, analyse: analyser(r.message) }])
     } catch { setNote({ texte: t.dlHorsService, erreur: true }) }
@@ -218,7 +216,6 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
 
   const nouvelle = () => { arreterLecture(); setMessages([]); setNote(null); onCiter([]); session.current = crypto.randomUUID?.() ?? String(Date.now()) }
   const cas = useMemo(() => [MapPinned, BadgePercent, FileCheck2], [])
-  const nomLangue = LANGUES_DALILA.find((l) => l.code === lang)?.nom
 
   return (
     <AnimatePresence>
@@ -226,7 +223,7 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
         <motion.aside initial={{ x: rtl ? -40 : 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: rtl ? -40 : 40, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 320, damping: 32 }}
           className="fixed inset-0 z-40 flex flex-col bg-white lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-[440px] lg:shrink-0 lg:border-s lg:border-trait"
-          aria-label={t.dlNom} dir={rtl ? 'rtl' : 'ltr'} lang={lang === 'tn' ? 'ar' : lang}
+          aria-label={t.dlNom} dir={rtl ? 'rtl' : 'ltr'} lang={lang}
           onKeyDown={(e) => { if (e.key === 'Escape') onFermer() }}>
 
           {/* en-tête */}
@@ -238,26 +235,6 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
                 <span className={clsx('size-2 rounded-full', service === 'pret' ? 'bg-vert' : service === 'prepare' ? 'bg-orange animate-pulse' : service === 'absent' ? 'bg-alerte' : 'bg-trait')} />
                 {t.dlRole}
               </p>
-            </div>
-            <div className="relative">
-              <button type="button" onClick={() => setMenuLangue(!menuLangue)} aria-expanded={menuLangue} aria-label={t.dlLangue}
-                className="flex min-h-10 items-center gap-1 rounded-xl border border-trait bg-white px-2.5 text-[13px] font-medium hover:bg-fond">
-                {nomLangue?.split(' · ')[0]} <ChevronDown size={14} aria-hidden />
-              </button>
-              <AnimatePresence>
-                {menuLangue && (
-                  <motion.ul initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="absolute end-0 top-12 z-50 w-52 overflow-hidden rounded-xl border border-trait bg-white py-1 shadow-flotte" role="listbox" aria-label={t.dlLangue}>
-                    {LANGUES_DALILA.map((l) => (
-                      <li key={l.code}>
-                        <button type="button" role="option" aria-selected={l.code === lang} onClick={() => { setLang(l.code); setMenuLangue(false) }}
-                          className={clsx('flex min-h-10 w-full items-center px-3 text-start text-sm hover:bg-fond', l.code === lang && 'font-semibold text-marine')}
-                          dir={l.rtl ? 'rtl' : 'ltr'}>{l.nom}</button>
-                      </li>
-                    ))}
-                  </motion.ul>
-                )}
-              </AnimatePresence>
             </div>
             {messages.length > 0 && (
               <button type="button" onClick={nouvelle} aria-label={t.dlNouvelle} title={t.dlNouvelle} className="grid size-10 place-items-center rounded-xl text-doux hover:bg-fond hover:text-marine">
@@ -334,7 +311,7 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
                   {m.analyse!.demande && (
                     <button type="button" onClick={() => onPreparerDemande(session.current)}
                       className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-marine px-4 text-sm font-semibold text-white transition hover:bg-marine-fonce">
-                      <FileSignature size={17} aria-hidden /> {t.daBouton}
+                      <FileSignature size={17} aria-hidden /> {(textesDe(m) ?? t).daBouton}
                     </button>
                   )}
                   <div className="mt-3 flex items-center gap-1 border-t border-brume pt-2 text-xs text-doux">

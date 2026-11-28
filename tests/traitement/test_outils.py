@@ -74,6 +74,47 @@ def test_lieu_reecrit_par_le_modele():
     assert args == {"lieu": "tunis"} and len(r["lieux_a_proposer"]) == 2
 
 
+def test_jamais_toute_la_tunisie_sous_un_nom_de_lieu():
+    """Vu le 2026-11-28 : « 673 lots disponibles à asphyxie » (« à Sfax » mal entendu), « في تونس : 673 » (lieu inventé
+    par le modèle), « 673 lots disponibles à 5000 ». Désormais : on demande où chercher, avec des propositions."""
+    from dalila.harnais.agent import appeler_avec_lieu
+    for lieu, message, avant in (("asphyxie", "Je veux un terrain asphyxie", ()),       # mot inconnu
+                                 ("تونس", "اريد اقتناء ارض", ()),                         # lieu inventé
+                                 ("5000", "5000", ("Je cherche un terrain à Bizerte",))):  # pas un lieu
+        r, args = appeler_avec_lieu("chercher_lots", {"lieu": lieu}, message, avant)
+        assert r["nombre_total"] is None and r["lieux_a_proposer"] and "lieu" not in args, (lieu, r, args)
+    # un lieu nommé plus tôt dans la conversation n'est pas inventé
+    r, args = appeler_avec_lieu("chercher_lots", {"lieu": "Bizerte", "surface_min_m2": 5000}, "et de 5000 m² ?",
+                                ("Je cherche un terrain à Bizerte",))
+    assert r["lieu_retenu"] == "gouvernorat Bizerte" and args["lieu"] == "Bizerte"
+    # le modèle a pris un autre lieu que celui du visiteur : celui du visiteur l'emporte
+    r, args = appeler_avec_lieu("chercher_lots", {"lieu": "Sousse"}, "n7eb terrain fi Sfax")
+    assert r["lieu_retenu"] == "gouvernorat Sfax"
+
+
+def test_conversation_suivie():
+    """« je veux un lot » : d'abord où (boutons) ; un lieu mal entendu : les lieux qui sonnent pareil d'abord ; aucun
+    lot : les gouvernorats proches qui en ont ; des lots sans surface ni budget : une question pour affiner, avec des
+    réponses toutes prêtes dans la langue du visiteur."""
+    from dalila.harnais.agent import _sans_etapes, _sonne_comme, appeler_avec_lieu
+    from dalila.harnais.vues import bloc
+    r, _ = appeler_avec_lieu("chercher_lots", {}, "je veux un lot")
+    assert r["nombre_total"] is None and r["lieux_a_proposer"]
+    assert appeler_avec_lieu("chercher_lots", {"surface_min_m2": 3000}, "un lot de 3000 m2")[0]["nombre_total"] > 0
+    assert _sonne_comme("asphyxie")[0] == "Sfax" and _sonne_comme("biserte")[0] == "Bizerte"
+    tunis = appeler("chercher_lots", {"lieu": "تونس"})
+    assert tunis["nombre_total"] == 0 and tunis["ailleurs"] and "[[CHOIX:" in bloc([("chercher_lots", tunis)])
+    biz = appeler("chercher_lots", {"lieu": "Bizerte"})
+    assert biz["a_preciser"] == ["surface", "budget"]
+    assert "[[CHOIX:moins de 1 000 m²]]" in bloc([("chercher_lots", biz)], "fr")
+    assert "[[CHOIX:أقل من 1000 م²]]" in bloc([("chercher_lots", biz)], "tn", "arabe")
+    assert "[[CHOIX:a9al men 1000 m²]]" in bloc([("chercher_lots", biz)], "tn", "latin")
+    assert appeler("chercher_lots", {"lieu": "Bizerte", "surface_min_m2": 3000, "budget_max_dt": 300000})["a_preciser"] == []
+    assert _sans_etapes("للتواصل مع الوكالة، اتصل بـ +216 71 124 260 أو عبر البريد الإلكتروني afi@afi.nat.tn.")
+    assert not _sans_etapes("Pour acheter un terrain : 1. déposez une demande d'acquisition au bureau d'ordre central ; "
+                            "2. déposez-la aussi au gouvernorat ; 3. la commission d'attribution valide ; 4. le contrat.")
+
+
 def test_vues_et_bloc():
     """Le modèle lit une vue courte ; la liste, les balises et les liens sont écrits par le harnais (exacts)."""
     from dalila.harnais.vues import TAILLE_VUE, bloc, vue
@@ -81,7 +122,9 @@ def test_vues_et_bloc():
     r = appeler("chercher_lots", {"lieu": "jendouba", "surface_min_m2": 2000})
     b = bloc([("chercher_lots", r)])
     assert b.count("[[LOT:") == min(5, len(r["lots"]))
-    assert verifier_ancrage(b, [r], "")["ok"]  # chaque nombre et balise du bloc vient du résultat
+    faits = "\n".join(l for l in b.splitlines() if not l.startswith("[[CHOIX:"))   # boutons pour affiner : textes d'interface
+    assert verifier_ancrage(faits, [r], "")["ok"]  # chaque nombre et balise des faits vient du résultat
+    assert b.count("[[CHOIX:") == 3                # surface donnée, pas le budget : une question, trois réponses
     for nom, args in (("demarche", {"service": "acquisition"}), ("chercher_passages", {"question": "TIA"}),
                       ("fiche_zone", {"zone_id": "931206"})):
         assert len(vue(nom, appeler(nom, args))) <= TAILLE_VUE + 20

@@ -45,6 +45,17 @@ Le jury apportera ses propres questions : à vérifier en priorité.
 
 ## 4. Points faibles mesurés (pour la suite)
 
+- **Essais de bout en bout du 2026-11-28** (corrigés : voir docs/decisions.md, « Conversation suivie et garde-fous ») ;
+  restent :
+  - **conversations longues** : après 2 ou 3 échanges, des réponses de secours vers 35 s (l'historique allonge la lecture
+    sur processeur) ;
+  - **questions posées à la voix lentes** (51 à 69 s pour la réponse, contre 16 à 20 s à l'écrit) : reconnaissance et
+    agent se disputent le processeur ; à mesurer ;
+  - **reconnaissance au micro jugée mauvaise par l'équipe** (français, anglais, arabe, tunisien) : vraies voix à
+    enregistrer et mesurer (`eval/voix_bench.py --dossier`) ; « à Sfax » entendu « asphyxie » ;
+  - **traduction de termes de l'AFI** : « bureau d'ordre central » rendu « مكتب الترتيب المركزي » (au lieu de « مكتب الضبط
+    المركزي ») ; un message court (« ok ») ou hors sujet parfois reconnu comme tunisien ;
+  - **message de micro refusé** technique (« Micro indisponible (NotAllowedError) ») : dire comment autoriser le micro.
 - **Style algérien ou libyen encore produit par le modèle ajusté** (vu le 2026-11-28, après l'abandon de ces
   dialectes) : une question tunisienne écrite à l'algérienne (« n7eb terrain f Sousse ») reçoit la tournure algérienne
   apprise à l'entraînement (« Kayen 4 lots… Li r5as… l metro ») ; une phrase libyenne, la tournure libyenne (« فيه 4 قطع »).

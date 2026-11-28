@@ -76,16 +76,16 @@ def _en_lettres_arabes(texte):
     return _normaliseur["n"].en_arabe(texte)
 
 
-def lire_avec_note(texte, lang=None):
-    """-> (octets WAV ou None, note à montrer au visiteur ou None). Le dialecte vient de l'interface, sinon de la langue
-    détectée dans le texte lui-même."""
+def preparer_lecture(texte, lang=None):
+    """-> (texte à lire, code de voix, note). La langue donnée est celle que le service a reconnue dans la question (la
+    réponse est écrite dans cette langue) : elle décide de la voix. Sans langue utilisable, la langue du texte décide
+    (moins sûr sur une réponse : chiffres, noms de zones)."""
     code = (lang or "").strip().lower()
-    if code not in DIALECTES_ARABES:
+    if code not in VOIX and code not in DIALECTES_ARABES:
         try:
             from dalila.langue.detection import detecter
-            d = detecter(texte).get("langue")
-            code = d if d in DIALECTES_ARABES else code
-        except Exception:  # noqa: BLE001  (détection absente : la langue de l'interface décide)
+            code = detecter(texte).get("langue") or code
+        except Exception:  # noqa: BLE001  (détection absente : l'écriture du texte décidera)
             pass
     note = None
     if code in DIALECTES_ARABES:
@@ -93,6 +93,12 @@ def lire_avec_note(texte, lang=None):
             texte = _en_lettres_arabes(texte)
         note = NOTE_DIALECTE.format(nom=NOMS.get(code, "dialectale"))
         code = "ar"
+    return texte, voix_pour(code, texte), note
+
+
+def lire_avec_note(texte, lang=None):
+    """-> (octets WAV ou None, note à montrer au visiteur ou None)."""
+    texte, code, note = preparer_lecture(texte, lang)
     return lire(texte, code), note
 
 

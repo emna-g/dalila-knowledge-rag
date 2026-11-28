@@ -6,7 +6,9 @@ POST /carte/chatbot        {message, history, lang, contexte, session_id}
                            -> {message, log_id, source, action, duree_s}
 POST /carte/chatbot/avis   {log_id, utile, commentaire facultatif}  -> {ok}
 POST /carte/voix/transcrire  fichier « audio » (webm, ogg, wav...) + lang facultatif -> {texte, langue, confiance, duree_s}
-POST /carte/voix/lire       {texte, lang} -> audio/wav ; dialecte lu par la voix arabe : en-tête X-Dalila-Lecture (BF8)
+POST /carte/voix/lire       {texte, lang} -> audio/wav ; lang : langue reconnue de la question (champ « langue » de
+                            /carte/chatbot) ; voix utilisée : en-tête X-Dalila-Voix ; dialecte lu par la voix arabe :
+                            en-tête X-Dalila-Lecture (BF8)
 POST /carte/etude           {session_id, lang} -> première question de l'étude de projet guidée (10 questions, PDF)
 GET  /carte/etude/{id}.pdf  -> l'étude en PDF ; pendant une étude, /carte/chatbot reçoit les réponses aux questions
 GET  /carte/demande?lot_id=&session_id=  -> demande d'acquisition préremplie (lot, zone, projet de l'étude, pièces)
@@ -67,7 +69,7 @@ def _prechauffer():
 
 app = FastAPI(title="Dalila", version="1.0", lifespan=_demarrage)
 app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("DALILA_CORS", "*").split(","),
-                   allow_methods=["GET", "POST"], allow_headers=["*"], expose_headers=["X-Dalila-Lecture"])
+                   allow_methods=["GET", "POST"], allow_headers=["*"], expose_headers=["X-Dalila-Lecture", "X-Dalila-Voix"])
 
 from dalila.communication.admin import routeur as _admin  # noqa: E402  (BF12, BF15, BF21 : écrans d'administration)
 app.include_router(_admin)
@@ -252,14 +254,18 @@ async def voix_transcrire(audio: UploadFile = File(...), lang: str | None = Form
 
 @app.post("/carte/voix/lire")
 def voix_lire(l: Lecture):
-    from dalila.voix.synthese import lire_avec_note
+    from dalila.voix.synthese import lire, preparer_lecture
+    code = None
     try:
         with _VOIX:
-            wav, note = lire_avec_note(l.texte, l.lang)
+            texte, code, note = preparer_lecture(l.texte, l.lang)
+            wav = lire(texte, code)
     except Exception:  # noqa: BLE001  (BNF7 : la réponse reste affichée en texte)
         log.exception("synthèse")
         wav, note = None, None
-    entetes = {"X-Dalila-Lecture": note.encode("ascii", "xmlcharrefreplace").decode()} if note else {}
+    entetes = {"X-Dalila-Voix": code if wav and code else "aucune"}   # voix utilisée : vérifiable par les tests
+    if note:
+        entetes["X-Dalila-Lecture"] = note.encode("ascii", "xmlcharrefreplace").decode()
     return Response(content=wav, media_type="audio/wav", headers=entetes) if wav else Response(status_code=204)
 
 

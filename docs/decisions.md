@@ -3,6 +3,46 @@
 Les choix en vigueur et leurs preuves (2026-11-26). Les décisions sur chaque donnée (prix, distance, lot…) sont dans
 [db/corrections/DESACCORDS.md](../db/corrections/DESACCORDS.md).
 
+## Conversation suivie et garde-fous ajoutés après les essais de bout en bout (2026-11-28)
+
+Essais dans le navigateur (Edge piloté par Playwright, et à la main par l'équipe). Corrigé dans le harnais et les outils,
+sans nouvel ajustement du modèle et sans règle de langue écrite à la main :
+- **Jamais toute la Tunisie sous le nom d'un lieu.** Vu : « 673 lots disponibles à asphyxie » (« à Sfax » mal entendu au
+  micro), « في تونس : 673 » (lieu inventé par le modèle), « ok » ou « 5000 » après Bizerte. Le lieu écrit par le modèle
+  est vérifié contre ce que le visiteur a dit (message, messages précédents, contexte de la carte) par le résolveur de
+  lieux ; inventé ou inconnu : Dalila demande où chercher, avec des boutons (lieux qui sonnent pareil d'abord :
+  « asphyxie » -> Sfax ; puis les gouvernorats qui ont le plus de lots).
+- **Conversation suivie** (demandée par l'AFI) : « je veux un lot » sans critère -> d'abord où (boutons) ; des lots trouvés
+  sans surface ni budget -> une question pour affiner, avec trois réponses toutes prêtes dans la langue du visiteur
+  (surface, puis budget) ; une question qui donne déjà ses critères reçoit directement les lots.
+- **Aucun lot dans le lieu demandé** : les gouvernorats les plus proches qui en ont, avec les mêmes critères (distance à
+  vol d'oiseau entre zones) ; ex. Tunis -> La Manouba (17 km), Zaghouan, Nabeul.
+- **Démarche réduite au contact de l'AFI** : quand l'outil a les réponses de l'AFI, le modèle ne reçoit plus le contact
+  mais les étapes, avec la consigne de les résumer ; filet : une relance si la réponse reste sans étapes.
+- **« hors sujet » contredit par le graphe** : vu « n7eb ma9sem » (je veux un lot). Si le graphe reconnaît le domaine de
+  l'AFI dans le message, le harnais appelle lui-même l'outil (lots ou démarche). Mesuré : aucun concept dans les vrais
+  hors sujet essayés (match, cuisine, capitale, merci, ok).
+- **« <tool_call> » montré au visiteur** (réponse à « merci ») : un appel inachevé écrit en texte est relancé.
+- **Voix** : la voix suit la langue reconnue de la question (avant : celle du choix de langue du panneau, retiré ; une
+  réponse turque était lue en tunisien, une allemande par la voix française) ; en-tête X-Dalila-Voix.
+
+## Reconnaissance vocale : réglages essayés après les essais au micro (2026-11-28)
+
+Essais au micro par l'équipe : reconnaissance jugée mauvaise en français, anglais, arabe et tunisien.
+- **Gardé : choix du modèle tunisien plus strict.** Avant, une part de 15 % pour l'arabe suffisait à envoyer
+  l'enregistrement au modèle tunisien, qui écrit en lettres arabes : un français ou un anglais dit avec l'accent tunisien
+  pouvait y partir. Désormais : l'arabe doit être la plus probable de nos langues, ou plausible (15 %) quand Whisper doute
+  de sa première langue (moins de 50 %). Aucun coût en temps ; textes inchangés sur les 6 questions de synthèse.
+- **Essayé, rejeté : sans mots favorisés (noms de lieux).** « Sousse » devenait « souce » ou « Suße », « Sfax »
+  « S-PACs ».
+- **Essayé, rejeté : beam_size 5 (au lieu de 1).** +1,3 à 1,8 s : 4 questions sur 6 au-delà de 4 s (BNF3), sans gain
+  visible sur ces questions.
+- **Non retenu : la reconnaissance du navigateur (Web Speech API).** Chrome et Edge envoient l'audio à Google ou
+  Microsoft (le cahier des charges impose des modèles locaux ; l'audio ne doit pas sortir, BNF8) ; elle demande la
+  langue avant que le visiteur parle (pas de détection) ; Firefox ne l'a pas ; le tunisien y est traité comme de l'arabe.
+- **Reste à mesurer sur de vraies voix** (quelques phrases enregistrées par l'équipe, `eval/voix_bench.py --dossier`) :
+  les voix de synthèse sont plus faciles qu'un visiteur ; le niveau du micro et le bruit n'ont pas encore été mesurés.
+
 ## Algérien et libyen abandonnés (2026-11-28)
 
 Décision de l'équipe : Dalila ne propose plus l'algérien ni le libyen ; langues retenues : français, anglais, arabe

@@ -82,21 +82,126 @@ def _lieu_inconnu(res):
     return isinstance(res, dict) and "erreur" not in res and not res.get("lieux_a_proposer") and         res.get("nombre_total", res.get("nombre", 0)) is None
 
 
-def appeler_avec_lieu(nom, arguments, message):
-    """Le modèle réécrit parfois le lieu (« القصرين » -> « Qassrin ») ou met autre chose qu'un lieu (« port ») : un lieu
-    inconnu ne doit jamais devenir « aucune zone ». Le lieu est alors cherché dans le message du visiteur lui-même ;
-    si le message ne nomme aucun lieu connu, le champ lieu n'était pas un lieu et la recherche se fait sans lui.
+LOCALISANTS = ("proche_de", "zones", "gouvernorats", "groupe_developpement_regional", "regime")  # situent sans lieu
+CRITERES = LOCALISANTS + ("lieu", "surface_min_m2", "surface_max_m2", "prix_max_m2_dt", "budget_max_dt")
+
+
+def _squelette(mot):
+    """Les consonnes d'un mot en lettres latines, pour rapprocher un nom mal entendu au micro d'un vrai lieu
+    (« asphyxie » et « Sfax » : s-f-x). Sert seulement à PROPOSER des lieux (boutons), jamais à en choisir un."""
+    import unicodedata
+    m = unicodedata.normalize("NFKD", mot.lower()).encode("ascii", "ignore").decode()
+    for a, b in (("ph", "f"), ("ck", "k"), ("qu", "k"), ("q", "k"), ("c", "k"), ("z", "s"), ("w", "v")):
+        m = m.replace(a, b)
+    m = "".join(c for c in m if c.isalpha() and c not in "aeiouyh")
+    return "".join(c for i, c in enumerate(m) if i == 0 or c != m[i - 1])
+
+
+def _sonne_comme(inconnu, n=3):
+    """Lieux dont le nom sonne comme le mot inconnu (gouvernorats et zones) ; le plus proche d'abord."""
+    import difflib
+    from dalila.traitement.lieux import _candidats
+    mots = [m for m in re.findall(r"[^\W\d_]{3,}", inconnu or "")] + [inconnu or ""]
+    cles = {_squelette(m) for m in mots if len(_squelette(m)) >= 2}
+    scores = {}
+    for typ, ident, nom, gouvs, noms in _candidats():
+        if typ not in ("gouvernorat", "zone"):
+            continue
+        for n_ in noms:
+            k = _squelette(n_)
+            if len(k) < 2:
+                continue
+            s = max((difflib.SequenceMatcher(None, c, k).ratio() for c in cles), default=0)
+            if s >= 0.8:
+                scores[nom] = max(scores.get(nom, 0), s)
+    return [nom for nom, _ in sorted(scores.items(), key=lambda x: -x[1])[:n]]
+
+
+def _graphe_afi(message):
+    """Concepts du domaine de l'AFI que le graphe reconnaît dans le message (lot, démarche, zone...), dans toutes les
+    langues et formes tunisiennes attestées, et services de l'AFI reconnus : un tel message n'est jamais hors sujet.
+    -> {"concepts": [(famille, libellé)], "services": [...]} ; rien de reconnu ou graphe absent : listes vides."""
+    try:
+        r = appeler("relier_concepts", {"texte": message[:500]})
+        return {"concepts": [(c["famille"], c["libelle"]) for c in r.get("concepts") or []][:5],
+                "services": r.get("services_afi") or []}
+    except Exception:  # noqa: BLE001  (graphe absent : on fait confiance au modèle)
+        return {"concepts": [], "services": []}
+
+
+RAPPEL_DEMARCHE = ("[Harnais] Ta réponse ne donne pas les étapes de la démarche. Réécris-la à partir du résultat de "
+                   "l'outil demarche : les étapes et les documents principaux en 3 à 5 points courts, puis le contact de "
+                   "l'AFI, dans la langue du visiteur.")
+
+
+def _sans_etapes(texte):
+    """Réponse à une démarche réduite à un contact : peu de texte une fois retirés numéros, courriels et liens."""
+    reste = re.sub(r"\S+@\S+|https?://\S+|\[[^\]]*\]\([^)]*\)|[+\d][\d\s().-]{5,}", " ", texte)
+    return len(re.sub(r"\s+", " ", reste).strip()) < 120
+
+
+def _lieux(textes):
+    """Lieux connus nommés dans ces textes : {(type, id): nom}."""
+    out = {}
+    for t in textes:
+        if t and t.strip():
+            for l in appeler("resoudre_lieu", {"texte": t.strip()[:100]}).get("lieux") or []:
+                out[(l.get("type"), str(l.get("id")))] = l.get("nom")
+    return out
+
+
+def demander_lieu(inconnu=None):
+    """Résultat rendu au modèle quand on ne sait pas où chercher : jamais toute la Tunisie sous le nom d'un lieu (vu le
+    2026-11-28 : « 673 lots disponibles à asphyxie », « في تونس : 673 »). Le visiteur choisit parmi les gouvernorats qui
+    ont le plus de lots disponibles (boutons)."""
+    from dalila.traitement.base import q
+    try:
+        gouv = [r["g"] for r in q("SELECT z.gouvernorat_fr g, COUNT(*) n FROM v_pub_lots_disponibles l JOIN v_pub_zones z "
+                                  "USING(zone_id) GROUP BY 1 ORDER BY n DESC LIMIT 5")]
+    except Exception:  # noqa: BLE001
+        gouv = []
+    quoi = f"le lieu « {inconnu} » n'est pas reconnu" if inconnu else "le visiteur n'a pas dit où il cherche"
+    sonne = _sonne_comme(inconnu) if inconnu else []   # « asphyxie » -> Sfax d'abord
+    gouv = list(dict.fromkeys(sonne + gouv))[:6]
+    return {"nombre_total": None, "lots": [], "lieux_a_proposer": [{"nom": g} for g in gouv],
+            "note": f"Recherche non faite : {quoi}. Demander au visiteur dans quel gouvernorat ou quelle zone il cherche "
+                    "(sans citer de chiffre), en lui proposant ces gouvernorats."}
+
+
+def appeler_avec_lieu(nom, arguments, message, textes_visiteur=()):
+    """Le champ lieu écrit par le modèle est vérifié contre ce que le visiteur a dit (son message, ses messages
+    précédents, le contexte de la carte : textes_visiteur), dans toutes les langues, par le résolveur de lieux :
+    - le modèle a réécrit le lieu du visiteur (« القصرين » -> « Qassrin ») : le lieu cherché dans le message lui-même ;
+    - le modèle a inventé un lieu que le visiteur n'a jamais nommé : on demande au visiteur où il cherche ;
+    - le lieu reste inconnu (« asphyxie », mal entendu au micro) : on demande aussi, avec des propositions.
+    Jamais une recherche dans toute la Tunisie présentée sous le nom d'un lieu. Sans champ lieu : rien ne change.
     -> (résultat, arguments réellement utilisés)"""
-    if (arguments or {}).get("lieu") and not appeler("resoudre_lieu", {"texte": message[:100]}).get("lieux"):
-        arguments = {k: v for k, v in arguments.items() if k != "lieu"}  # aucun lieu dans le message : lieu inventé
+    lieu = (arguments or {}).get("lieu")
+    if nom == "chercher_lots" and not any((arguments or {}).get(k) for k in CRITERES) and not _lieux([message]):
+        return demander_lieu(), arguments   # « je veux un lot » : d'abord où (conversation suivie), pas tout le pays
+    if not lieu:
+        return appeler(nom, arguments), arguments
+    sans = {k: v for k, v in arguments.items() if k != "lieu"}
+    du_visiteur = _lieux([message, *textes_visiteur])
+    du_modele = _lieux([lieu])
+    if du_modele and not du_visiteur:
+        return demander_lieu(), sans                     # lieu inventé par le modèle
+    if du_modele and not set(du_modele) & set(du_visiteur):
+        du_message = _lieux([message])                   # le modèle a pris un autre lieu : celui du visiteur
+        arguments = {**arguments, "lieu": next(iter((du_message or du_visiteur).values()))}
     res = appeler(nom, arguments)
-    if "lieu" not in (arguments or {}) or not _lieu_inconnu(res):
+    if not _lieu_inconnu(res):
         return res, arguments
-    for essai in ({**arguments, "lieu": message[:100]}, {k: v for k, v in arguments.items() if k != "lieu"}):
-        res2 = appeler(nom, essai)
-        if not _lieu_inconnu(res2):
-            return res2, essai
-    return res, arguments
+    essai = {**arguments, "lieu": message[:100]}
+    res2 = appeler(nom, essai)
+    if not _lieu_inconnu(res2):
+        return res2, essai
+    # le champ lieu n'était pas un lieu (« port ») mais un autre critère situe déjà la recherche : on cherche sans lui
+    if not du_visiteur and any(arguments.get(k) for k in LOCALISANTS):
+        res3 = appeler(nom, sans)
+        if not _lieu_inconnu(res3):
+            return res3, sans
+    return demander_lieu(lieu), sans
 
 
 def _langue(texte):
@@ -140,7 +245,10 @@ class Agent:
         message, historique = nettoyer_entree(message, historique)
         messages = [systeme(), *historique, {"role": "user", "content": message + note_contexte(contexte)}]
         journal, resultats, deja = [], [], {}
-        relance, rappels, a_lire = False, 0, 0
+        relance, rappels, a_lire, relance_demarche, refus_hors_sujet = False, 0, 0, False, False
+        # ce que le visiteur a dit avant (lieux déjà nommés) et ce que la carte a transmis : un lieu de là n'est pas inventé
+        textes_visiteur = [h.get("content", "") for h in historique if h.get("role") == "user"][-6:] + \
+            [note_contexte(contexte)]
 
         detectee = _langue(message)  # BF1 : langue et écriture du message (modèles, aucune règle)
 
@@ -155,7 +263,7 @@ class Agent:
             message=message[:200], interface="")}  # la langue du message prime : jamais celle de l'interface
 
         def sortie_repli(etape, erreur, ancrage=None):
-            faits = bloc(resultats)  # ce que les outils ont trouvé reste exact, même si la phrase du modèle ne l'est pas
+            faits = bloc(resultats, detectee.get("langue"), detectee.get("ecriture"))  # restent exacts, même sans la phrase
             return sortie(repli + ("\n\n" + faits if faits else ""), "repli", ancrage, etape, erreur)
 
         if not message:
@@ -193,7 +301,25 @@ class Agent:
                         journal.append({"etape": etape, "outil": c["nom"], "arguments": {}, "erreur": None, "duree_s": 0,
                                         "duree_modele_s": r["duree_s"]})
                         return sortie("", "etude_demandee", etape=etape)
-                    if c["nom"] == "hors_sujet":
+                    if c["nom"] == "hors_sujet" and not refus_hors_sujet and (g := _graphe_afi(message))["concepts"]:
+                        # vu : « n7eb ma9sem » (je veux un lot) pris pour hors sujet. Le graphe y reconnaît le domaine
+                        # de l'AFI : le harnais appelle lui-même l'outil qui convient, au lieu de refuser.
+                        refus_hors_sujet = True
+                        familles = {f for f, _ in g["concepts"]}
+                        if g["services"]:
+                            c["nom"], c["arguments"] = "demarche", {"service": g["services"][0]}
+                            res = appeler("demarche", c["arguments"])
+                        elif familles & {"Lot", "Lieu"}:
+                            lieux = _lieux([message])
+                            c["nom"] = "chercher_lots"
+                            res, c["arguments"] = appeler_avec_lieu(
+                                "chercher_lots", {"lieu": next(iter(lieux.values()))} if lieux else {}, message,
+                                textes_visiteur)
+                        else:
+                            res = {"consigne": "Ce message n'est pas hors sujet : le graphe y reconnaît "
+                                               f"{', '.join(l for _, l in g['concepts'])}. Appelle l'outil qui convient."}
+                        cle = c["nom"] + json.dumps(c["arguments"], sort_keys=True, ensure_ascii=False)
+                    elif c["nom"] == "hors_sujet":
                         res = CONSIGNE_HORS_SUJET
                     elif cle in deja:
                         res = deja[cle]
@@ -201,7 +327,7 @@ class Agent:
                         res = {"erreur": f"outil inconnu : {c['nom']}"}
                     else:
                         modele_args = dict(c["arguments"])
-                        res, c["arguments"] = appeler_avec_lieu(c["nom"], c["arguments"], message)
+                        res, c["arguments"] = appeler_avec_lieu(c["nom"], c["arguments"], message, textes_visiteur)
                         if modele_args != c["arguments"]:
                             c["arguments_modele"] = modele_args  # lieu inconnu remplacé : gardé pour l'apprentissage
                     if cle not in deja and c["nom"] != "hors_sujet":
@@ -219,12 +345,18 @@ class Agent:
             texte = r["content"].strip()
             if r["fin"] == "length":
                 texte = _phrases_completes(texte)
-            if texte.strip("`'\" ") in {d["function"]["name"] for d in self.outils}:
-                texte = ""  # le modèle a écrit le nom d'un outil au lieu de l'appeler : relancé comme non ancré
+            if texte.strip("`'\" ") in {d["function"]["name"] for d in self.outils} or texte.lstrip().startswith("<tool_call"):
+                texte = ""  # nom d'outil ou appel inachevé écrit au lieu d'un appel (vu : « <tool_call> ») : relancé
             ancrage = verifier_ancrage(texte, [res for _, res in resultats], message)
             boucle = degenere(texte)
+            if ancrage["ok"] and texte and not boucle and not relance_demarche and \
+                    any(n == "demarche" for n, _ in resultats) and _sans_etapes(texte) and fin - time.time() > 8:
+                relance_demarche = True   # vu : la démarche d'acquisition réduite au téléphone de l'AFI
+                messages.append({"role": "assistant", "content": texte})
+                messages.append({"role": "user", "content": RAPPEL_DEMARCHE})
+                continue
             if ancrage["ok"] and texte and not boucle:
-                faits = bloc(resultats)
+                faits = bloc(resultats, detectee.get("langue"), detectee.get("ecriture"))
                 return sortie(texte + ("\n\n" + faits if faits else ""), "dalila", ancrage, etape,
                               texte_modele=texte)
             if relance:

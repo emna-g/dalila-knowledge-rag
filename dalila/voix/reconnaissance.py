@@ -25,7 +25,12 @@ LANGUES_WHISPER = {"fr", "en", "ar", "de", "tr"}
 DIALECTES = {"aeb", "tn"}
 TAILLE_MAX = 5 * 1024 * 1024   # octets : ~1 min de parole compressée
 DUREE_MAX_S = 60
-PART_ARABE = 0.15      # probabilité de l'arabe au-delà de laquelle le modèle tunisien transcrit (français mêlé compris)
+# Choix du modèle tunisien (2026-11-28) : l'arabe doit être la plus probable de nos langues, ou plausible (PART_ARABE)
+# quand Whisper doute de sa première langue (SUR_DE_SOI). Avant, une part de 15 % suffisait : un français ou un anglais
+# dit avec l'accent tunisien partait au modèle tunisien, qui l'écrivait en lettres arabes.
+PART_ARABE = 0.15
+SUR_DE_SOI = 0.5
+# beam_size 1 : essayé à 5 le 2026-11-28 : +1,3 à 1,8 s (4 questions sur 6 au-delà de 4 s, BNF3), sans gain visible
 OPTIONS = dict(beam_size=1, vad_filter=True, condition_on_previous_text=False, temperature=0.0, max_new_tokens=160)
 # une seule température : un passage qui boucle n'est pas relancé 5 fois (un extrait a pris 40 s) ; une question tient
 # dans 160 jetons
@@ -57,7 +62,8 @@ def vocabulaire():
     """Noms propres que Whisper écrit mal sans aide (« Janduba », « S-Fax ») : gouvernorats de la base (noms français)
     et sigles, passés comme mots favorisés (hotwords), SEULEMENT pour fr, en, de, tr. En arabe et en dialecte, Whisper
     est moins sûr et ces noms deviennent des suggestions : « عسلامة كيفاش تنجم تعاوني » a été reconnu « lot Sfax Sidi
-    Bouzid ». Lus une fois ; base injoignable : rien (la reconnaissance marche sans)."""
+    Bouzid ». Lus une fois ; base injoignable : rien (la reconnaissance marche sans). Essayé sans, le 2026-11-28 :
+    « Sousse » devenait « souce » ou « Suße », « Sfax » « S-PACs »."""
     if "v" not in _lieux_cache:
         try:
             from dalila.traitement.base import q
@@ -107,7 +113,9 @@ def transcrire(audio: bytes, lang=None, nom=None):
 
         segments, info = lancer(code if code in LANGUES_WHISPER else None)
         probas = dict(info.all_language_probs or [])
-        arabe = code == "ar" or info.language == "ar" or probas.get("ar", 0) >= PART_ARABE
+        nos = {l: probas.get(l, 0) for l in LANGUES_WHISPER}
+        premiere = max(nos, key=nos.get)
+        arabe = code == "ar" or premiere == "ar" or (nos["ar"] >= PART_ARABE and nos[premiere] < SUR_DE_SOI)
         if arabe and nom is None and MODELE_ARABE != MODELE_STT:  # arabe, dialectes, tunisien mêlé de français
             segments, _ = modele(MODELE_ARABE).transcribe(echantillons, language="ar", **OPTIONS)
             texte = " ".join(s.text.strip() for s in segments).strip()
@@ -117,9 +125,7 @@ def transcrire(audio: bytes, lang=None, nom=None):
         # langue détectée : seulement parmi les nôtres (polonais... -> la plus probable des nôtres) ; détectée fr, en,
         # de ou tr : relancée avec les noms de lieux favorisés (le décodage n'a pas encore commencé : peu de coût)
         if info.language not in LANGUES_WHISPER or (code not in LANGUES_WHISPER and info.language in LANGUES_VOCABULAIRE):
-            langue = info.language if info.language in LANGUES_WHISPER else \
-                max(LANGUES_WHISPER, key=lambda l: probas.get(l, 0))
-            segments, info = lancer(langue)
+            segments, info = lancer(info.language if info.language in LANGUES_WHISPER else premiere)
         if info.duration > DUREE_MAX_S:
             raise AudioInvalide("audio trop long")
         texte = " ".join(s.text.strip() for s in segments).strip()

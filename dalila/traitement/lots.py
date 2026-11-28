@@ -43,6 +43,12 @@ class Lot(BaseModel):
     a_confirmer: bool
 
 
+class Ailleurs(BaseModel):
+    gouvernorat: str
+    km: float = Field(description="distance à vol d'oiseau depuis le lieu demandé (zone la plus proche)")
+    nombre: int = Field(description="lots disponibles qui répondent aux mêmes critères")
+
+
 class ResultatLots(BaseModel):
     nombre_total: int | None = Field(description="nombre exact de lots disponibles qui répondent aux filtres ; vide si "
                                                  "le lieu est à préciser")
@@ -51,6 +57,10 @@ class ResultatLots(BaseModel):
                                                  "proposer au visiteur ([[CHOIX]]) ; aucun lot cherché")
     lots: list[Lot]
     zones_prix_non_publie: list[str] = Field(description="zones du résultat sans aucun prix publié par l'AFI")
+    ailleurs: list[Ailleurs] = Field(default_factory=list, description="aucun lot dans le lieu demandé : gouvernorats "
+                                     "les plus proches qui en ont, avec les mêmes critères (à proposer au visiteur)")
+    a_preciser: list[str] = Field(default_factory=list, description="critères que le visiteur n'a pas donnés (surface, "
+                                  "budget) : lui demander, après les résultats, pour affiner (conversation suivie)")
     filtres: dict
     sources: list[Source]
 
@@ -77,6 +87,58 @@ def _zones_retenues(e):
     return out
 
 
+PRIX = "COALESCE(l.prix_m2_dt, l.prix_m2_dernier_publie_dt)"  # prix actuel, sinon dernier prix publié par l'AFI
+
+
+def _sql_filtres(e, zones):
+    sql = " FROM v_pub_lots_disponibles l WHERE l.zone_id IN (" + ",".join(["%s"] * len(zones)) + ")"
+    p = list(zones)
+    for cond, val in (("l.surface_m2 >= %s", e.surface_min_m2), ("l.surface_m2 <= %s", e.surface_max_m2),
+                      (f"{PRIX} <= %s", e.prix_max_m2_dt), (f"l.surface_m2 * {PRIX} <= %s", e.budget_max_dt)):
+        if val is not None:
+            sql += f" AND {cond}"
+            p.append(val)
+    return sql, p
+
+
+def _zones_du_lieu(e):
+    """Toutes les zones du lieu demandé, sans les autres filtres (pour mesurer les distances)."""
+    return [z["zone_id"] for z in q("SELECT zone_id, gouvernorat_code FROM v_pub_zones")
+            if z["zone_id"] in e.zones or z["gouvernorat_code"] in e.gouvernorats]
+
+
+def _km(a, b):
+    from math import asin, cos, radians, sin, sqrt
+    la1, lo1, la2, lo2 = map(radians, (a[0], a[1], b[0], b[1]))
+    return 6371 * 2 * asin(sqrt(sin((la2 - la1) / 2) ** 2 + cos(la1) * cos(la2) * sin((lo2 - lo1) / 2) ** 2))
+
+
+def _ailleurs(e, zones_demandees, n=3):
+    """Aucun lot dans le lieu demandé : les gouvernorats les plus proches (zone la plus proche, à vol d'oiseau) qui en
+    ont avec les mêmes critères (surface, prix, budget, régime, proximité)."""
+    toutes = {z["zone_id"]: z for z in q("SELECT zone_id, gouvernorat_fr, gouvernorat_code, lat, lng FROM v_pub_zones")}
+    points = [(float(toutes[z]["lat"]), float(toutes[z]["lng"])) for z in zones_demandees
+              if z in toutes and toutes[z]["lat"] is not None and toutes[z]["lng"] is not None]
+    if not points:
+        return []
+    exclus = {toutes[z]["gouvernorat_code"] for z in zones_demandees if z in toutes}
+    candidates = [z for z in _zones_retenues(e.model_copy(update={"zones": [], "gouvernorats": []}))
+                  if toutes[z]["gouvernorat_code"] not in exclus]
+    if not candidates:
+        return []
+    sql, p = _sql_filtres(e, candidates)
+    par_gouv = {}
+    for r in q("SELECT l.zone_id, COUNT(*) n" + sql + " GROUP BY l.zone_id", *p):
+        z = toutes[r["zone_id"]]
+        if z["lat"] is None or z["lng"] is None:
+            continue
+        km = min(_km(pt, (float(z["lat"]), float(z["lng"]))) for pt in points)
+        g = par_gouv.setdefault(z["gouvernorat_fr"], {"km": km, "nombre": 0})
+        g["km"], g["nombre"] = min(g["km"], km), g["nombre"] + int(r["n"])
+    proches = sorted(par_gouv.items(), key=lambda x: x[1]["km"])[:n]
+    return [Ailleurs(gouvernorat=g, km=round(v["km"]), nombre=v["nombre"]) for g, v in proches]
+
+
 def chercher_lots(e: EntreeLots) -> ResultatLots:
     # Les zones sont choisies d'abord, puis les lots sont lus dans la seule vue des lots : joindre la vue des zones
     # (qui compte ses lots) ferait tout recalculer pour chaque lot.
@@ -93,16 +155,10 @@ def chercher_lots(e: EntreeLots) -> ResultatLots:
     zones = _zones_retenues(e)
     if not zones:
         return ResultatLots(nombre_total=0, lots=[], zones_prix_non_publie=[], filtres=filtres, lieu_retenu=retenu,
-                            sources=[SOURCE_BASE])
-    sql = " FROM v_pub_lots_disponibles l WHERE l.zone_id IN (" + ",".join(["%s"] * len(zones)) + ")"
-    prix = "COALESCE(l.prix_m2_dt, l.prix_m2_dernier_publie_dt)"  # prix actuel, sinon dernier prix publié par l'AFI
-    p = list(zones)
-    for cond, val in (("l.surface_m2 >= %s", e.surface_min_m2), ("l.surface_m2 <= %s", e.surface_max_m2),
-                      (f"{prix} <= %s", e.prix_max_m2_dt), (f"l.surface_m2 * {prix} <= %s", e.budget_max_dt)):
-        if val is not None:
-            sql += f" AND {cond}"
-            p.append(val)
-    par_zone = q(f"SELECT l.zone_id, MAX({prix} IS NULL) sans_prix, COUNT(*) n" + sql + " GROUP BY l.zone_id", *p)
+                            ailleurs=_ailleurs(e, _zones_du_lieu(e)) if retenu else [], sources=[SOURCE_BASE])
+    sql, p = _sql_filtres(e, zones)
+    par_zone = q(f"SELECT l.zone_id, MAX({PRIX} IS NULL) sans_prix, COUNT(*) n" + sql + " GROUP BY l.zone_id", *p)
+    prix = PRIX
     ordre = {"prix_total": f"{prix} IS NULL, l.surface_m2 * {prix}, l.surface_m2",
              "prix_m2": f"{prix} IS NULL, {prix}, l.surface_m2", "surface": "l.surface_m2"}[e.tri]
     rows = q("SELECT l.lot_id, l.lot_num, l.zone_id, l.zone_fr, l.surface_m2, l.prix_m2_dt, l.prix_m2_dernier_publie_dt, "
@@ -118,6 +174,11 @@ def chercher_lots(e: EntreeLots) -> ResultatLots:
                         gouvernorat=gouv.get(r["zone_id"], ""), surface_m2=nombre(r["surface_m2"]), prix_m2_dt=nombre(pm2),
                         prix_total_dt=nombre(r["surface_m2"] * pm2) if pm2 is not None else None, prix_selon=selon,
                         a_confirmer=bool(r["a_confirmer"])))
-    return ResultatLots(nombre_total=int(sum(r["n"] for r in par_zone)), lots=lots,
+    total = int(sum(r["n"] for r in par_zone))
+    a_preciser = ([] if total == 0 else
+                  (["surface"] if e.surface_min_m2 is None and e.surface_max_m2 is None else []) +
+                  (["budget"] if e.budget_max_dt is None and e.prix_max_m2_dt is None else []))
+    return ResultatLots(nombre_total=total, lots=lots,
                         zones_prix_non_publie=[r["zone_id"] for r in par_zone if r["sans_prix"]],
+                        ailleurs=_ailleurs(e, zones) if total == 0 and retenu else [], a_preciser=a_preciser,
                         filtres=filtres, lieu_retenu=retenu, sources=[SOURCE_BASE])
