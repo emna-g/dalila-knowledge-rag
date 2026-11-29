@@ -9,7 +9,8 @@ import { joliNom } from '../i18n'
  *   [[PDF:url:titre]] -> carte « document »
  *   [[CHOIX:texte]]   -> bouton de réponse rapide sous la réponse
  *   [[DEMANDE]]       -> bouton « Préparer ma demande d'acquisition » (BF11)
- *   « - … »           -> ligne d'une liste (fiche)
+ *   « - … »           -> ligne d'une liste (fiche) ; « 1. … » : liste numérotée (le numéro est gardé)
+ *   | a | b |          -> tableau (1re ligne : en-tête ; la ligne |---| est sautée)
  *   [titre](url)      -> lien ; une ligne qui n'a que des liens = les sources
  * Le texte reste du texte (jamais du HTML) ; seuls les liens http(s) sont rendus. Les nombres avec unité en gras.
  */
@@ -27,7 +28,9 @@ export interface Analyse {
   demande: boolean   // [[DEMANDE]] : proposer de préparer la demande d'acquisition (BF11)
 }
 type Morceau = { t: 'texte'; v: string } | { t: 'gras'; v: string } | { t: 'zone'; id: number; nom: string } | { t: 'lot'; id: number; numero: string } | { t: 'lien'; url: string; v: string }
-type Bloc = { t: 'p'; lignes: Morceau[][] } | { t: 'liste'; items: Morceau[][] }
+type Bloc = { t: 'p'; lignes: Morceau[][] } | { t: 'liste'; items: Morceau[][] } | { t: 'tableau'; entete: Morceau[][]; lignes: Morceau[][][] }
+const LIGNE_TABLEAU = /^\|.*\|$/
+const SEPARATEUR = /^\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{0,}:?\s*\|?$/
 
 // liens absolus, ou chemins du service (« /carte/etude/….pdf » : l'étude de projet) servis par l'API
 const API = ((import.meta.env.VITE_API as string | undefined) ?? '').replace(/\/+$/, '')
@@ -47,8 +50,16 @@ export function analyser(texte: string): Analyse {
       for (const m of ligne.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g)) a.sources.push({ titre: m[1], url: m[2] })
       continue
     }
-    const estListe = /^[-•*]\s+/.test(ligne)
-    const morceaux = decouper(estListe ? ligne.replace(/^[-•*]\s+/, '') : ligne, a)
+    if (LIGNE_TABLEAU.test(ligne)) {          // tableau demandé par le visiteur (« sous forme de tableau »)
+      if (SEPARATEUR.test(ligne)) continue
+      const cellules = ligne.slice(1, -1).split('|').map((c) => decouper(c.trim(), a))
+      if (courant?.t !== 'tableau') { courant = { t: 'tableau', entete: cellules, lignes: [] }; a.blocs.push(courant) }
+      else courant.lignes.push(cellules)
+      continue
+    }
+    const numerote = /^\d+[.)]\s+/.test(ligne)
+    const estListe = numerote || /^[-•*]\s+/.test(ligne)
+    const morceaux = decouper(estListe && !numerote ? ligne.replace(/^[-•*]\s+/, '') : ligne, a)
     const vide = morceaux.every((m) => m.t === 'texte' && !m.v.trim())
     if (vide) continue
     if (estListe) {
@@ -124,8 +135,23 @@ export function Rendu({ analyse, onZone, onLot, libelleLot, libelleSources }: Re
     <div className="space-y-2.5 text-[15px] leading-relaxed">
       {analyse.blocs.map((b, i) => b.t === 'p'
         ? <p key={i}>{b.lignes.map((l, j) => <span key={j}>{j > 0 && <br />}{morceaux(l, `${i}-${j}`, false)}</span>)}</p>
-        : <ul key={i} className="space-y-1.5">{b.items.map((it, j) => (
-          <li key={j} className="rounded-xl border border-trait bg-fond/60 px-3 py-2 text-[14px]">{morceaux(it, `${i}-${j}`, true)}</li>))}</ul>)}
+        : b.t === 'tableau'
+          ? (
+            <div key={i} className="defile overflow-x-auto rounded-xl border border-trait">
+              <table className="w-full border-collapse text-start text-[13.5px]">
+                <thead className="bg-fond">
+                  <tr>{b.entete.map((c, j) => <th key={j} scope="col" className="px-3 py-2 text-start font-semibold text-marine">{morceaux(c, `${i}-h${j}`, false)}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {b.lignes.map((l, j) => (
+                    <tr key={j} className="border-t border-trait align-top">
+                      {l.map((c, k) => <td key={k} className="px-3 py-2">{morceaux(c, `${i}-${j}-${k}`, true)}</td>)}
+                    </tr>))}
+                </tbody>
+              </table>
+            </div>)
+          : <ul key={i} className="space-y-1.5">{b.items.map((it, j) => (
+            <li key={j} className="rounded-xl border border-trait bg-fond/60 px-3 py-2 text-[14px]">{morceaux(it, `${i}-${j}`, true)}</li>))}</ul>)}
       {analyse.documents.map((d) => (
         <a key={d.url} href={d.url} target="_blank" rel="noopener noreferrer"
           className="flex items-center gap-3 rounded-xl border border-trait bg-white p-2.5 text-sm transition hover:border-lien/40 hover:bg-fond">

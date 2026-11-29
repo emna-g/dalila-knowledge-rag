@@ -49,15 +49,24 @@ def vue(nom, res):
             r["lots"] = [_garder(l, ("zone", "surface_m2", "prix_m2_dt", "prix_total_dt", "prix_selon", "a_confirmer"))
                          for l in r.get("lots", [])[:3]]
             if r.get("ailleurs"):
-                r["consigne"] = ("Aucun lot ici avec ces critères : dis-le, puis propose ces gouvernorats proches "
-                                 "(ailleurs ; des boutons sont ajoutés sous ta réponse).")
-            elif r.get("a_preciser"):
-                r["consigne"] = (f"Après les résultats, pose UNE courte question au visiteur pour affiner : "
-                                 f"{'la surface dont il a besoin' if r['a_preciser'][0] == 'surface' else 'son budget'} "
-                                 "(des boutons de réponse sont ajoutés sous ta réponse).")
+                quoi = "ces zones proches" if r["ailleurs"][0].get("zone") else "ces gouvernorats proches"
+                r["consigne"] = (f"Aucun lot ici avec ces critères : dis-le, puis propose {quoi} qui en ont, avec leur "
+                                 "distance et leur nombre de lots (ailleurs ; des boutons sont ajoutés sous ta réponse).")
+            elif r.get("nombre_total"):
+                r["consigne"] = ("Commente seulement ces résultats, en une ou deux phrases. Ne pose pas de question : la "
+                                 "question suivante (zone, surface, budget, proximité, activité) et ses boutons sont "
+                                 "ajoutés automatiquement sous ta réponse.")
+            r.pop("a_preciser", None)
+            r["zones_trouvees"] = [_garder(z, ("zone", "nombre")) for z in r.get("zones_trouvees", [])[:6]]
         elif nom == "fiche_zone":
             for k in ("services_proches", "plans_de_lotissement", "cahiers_des_charges", "nom_ar"):
                 r.pop(k, None)
+            if r.get("zones_proches_avec_lots"):
+                r["zones_proches_avec_lots"] = [_garder(z, ("zone", "gouvernorat", "km", "nombre"))
+                                                for z in r["zones_proches_avec_lots"]]
+                r["consigne"] = ("Cette zone n'a aucun lot disponible : dis-le, puis propose les zones les plus proches qui "
+                                 "en ont (zones_proches_avec_lots), avec leur distance et leur nombre de lots ; des boutons "
+                                 "sont ajoutés sous ta réponse.")
         elif nom in ("lister_zones", "zones_proches"):
             r["zones"] = [_garder(z, ("nom", "gouvernorat", "lots_disponibles", "prix_m2_dt", "infrastructure", "km"))
                           for z in r.get("zones", [])[:EXEMPLES]]
@@ -122,44 +131,24 @@ def _lignes(nom, r):
             yield f"[[CHOIX:{s['besoin']}]]"
     for p in r.get("lieux_a_proposer") or []:
         yield f"[[CHOIX:{p['nom']}]]"
-    for a in r.get("ailleurs") or []:
-        yield f"[[CHOIX:{a['gouvernorat']}]]"
+    for a in (r.get("ailleurs") or []) + (r.get("zones_proches_avec_lots") or []):
+        from dalila.harnais.parcours import joli_nom
+        yield f"[[CHOIX:{joli_nom(a['zone']) if a.get('zone') else a['gouvernorat']}]]"
 
 
-# Conversation suivie (2026-11-28) : après des lots trouvés sans surface ni budget, des réponses toutes prêtes, dans la
-# langue du visiteur (textes d'interface, comme les boutons du site ; pas une règle de langue) ; une question à la fois.
-AFFINER = {
-    "surface": {"fr": ["moins de 1 000 m²", "de 1 000 à 5 000 m²", "plus de 5 000 m²"],
-                "en": ["under 1,000 m²", "1,000 to 5,000 m²", "over 5,000 m²"],
-                "ar": ["أقل من 1000 م²", "من 1000 إلى 5000 م²", "أكثر من 5000 م²"],
-                "de": ["unter 1.000 m²", "1.000 bis 5.000 m²", "über 5.000 m²"],
-                "tr": ["1.000 m²'den az", "1.000 ile 5.000 m² arası", "5.000 m²'den fazla"],
-                "tn_latin": ["a9al men 1000 m²", "bin 1000 w 5000 m²", "akther men 5000 m²"]},
-    "budget": {"fr": ["moins de 50 000 DT", "de 50 000 à 200 000 DT", "plus de 200 000 DT"],
-               "en": ["under 50,000 DT", "50,000 to 200,000 DT", "over 200,000 DT"],
-               "ar": ["أقل من 50000 دينار", "من 50000 إلى 200000 دينار", "أكثر من 200000 دينار"],
-               "de": ["unter 50.000 DT", "50.000 bis 200.000 DT", "über 200.000 DT"],
-               "tr": ["50.000 DT'den az", "50.000 ile 200.000 DT arası", "200.000 DT'den fazla"],
-               "tn_latin": ["a9al men 50000 DT", "bin 50000 w 200000 DT", "akther men 200000 DT"]},
-}
-
-
-def _cle_langue(langue, ecriture):
-    if langue == "tn":
-        return "tn_latin" if ecriture == "latin" else "ar"
-    return langue if langue in ("fr", "en", "ar", "de", "tr") else "fr"
-
-
-def bloc(resultats, langue=None, ecriture=None):
+def bloc(resultats, langue=None, ecriture=None, parcours_etat=None):
     """Lignes ajoutées sous la réponse du modèle, à partir des résultats d'outils [(nom, résultat)] de la question.
-    langue, ecriture : celles du message du visiteur (boutons pour affiner dans sa langue)."""
+    langue, ecriture : celles du message du visiteur ; parcours_etat : le parcours guidé (dalila/harnais/parcours.py),
+    dont la question suivante et ses boutons viennent sous les derniers lots trouvés."""
+    from dalila.harnais import parcours
     lignes, liens = [], []
+    derniers_lots = next((r for nom, r in reversed(resultats) if nom == "chercher_lots" and isinstance(r, dict)), None)
     for nom, r in resultats:
         if not isinstance(r, dict) or "erreur" in r:
             continue
         lignes += _lignes(nom, r)
-        if nom == "chercher_lots" and r.get("a_preciser") and not r.get("ailleurs"):
-            lignes += [f"[[CHOIX:{t}]]" for t in AFFINER[r["a_preciser"][0]][_cle_langue(langue, ecriture)]]
+        if r is derniers_lots and not r.get("ailleurs"):
+            lignes += parcours.prochaine(r, parcours_etat or {}, langue, ecriture)
         for s in r.get("sources") or []:
             if s.get("url") and s["url"] not in "".join(lignes):
                 liens.append(f"[{s['titre']}]({s['url']})")

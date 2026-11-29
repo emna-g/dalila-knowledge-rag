@@ -51,7 +51,17 @@ class FicheZone(BaseModel):
     services_proches: dict[str, Distance] = Field(description="le plus proche de chaque catégorie")
     cahiers_des_charges: list[Document]
     plans_de_lotissement: list[Document]
+    zones_proches_avec_lots: list[dict] = Field(default_factory=list, description="la zone n'a aucun lot disponible : "
+                                                "zones les plus proches qui en ont (à proposer au visiteur)")
     sources: list[Source]
+
+
+def _proches(zone_id):
+    from dalila.traitement.lots import zones_proches_avec_lots
+    try:
+        return zones_proches_avec_lots([zone_id])
+    except Exception:  # noqa: BLE001  (la fiche reste utile sans les propositions)
+        return []
 
 
 def fiche_zone(e: EntreeFiche) -> FicheZone | None:
@@ -87,6 +97,7 @@ def fiche_zone(e: EntreeFiche) -> FicheZone | None:
                      lots_disponibles_a_confirmer=z["lots_disponibles_a_confirmer"],
                      lots_mis_aux_encheres=z["lots_mis_aux_encheres"], distances=dist, equipements=equip,
                      services_proches=serv, cahiers_des_charges=cahiers, plans_de_lotissement=plans,
+                     zones_proches_avec_lots=[a.model_dump() for a in _proches(zid)] if not z["lots_disponibles"] else [],
                      sources=[SOURCE_BASE] + [Source(titre=d.titre, url=d.lien) for d in cahiers + plans]
                      + ([Source(titre="Site de l'AFI, incitations en zones de développement régional",
                                 url=z["prix_site_afi_source"].split(" (")[0])] if z["prix_site_afi_source"] else []))

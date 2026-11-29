@@ -19,6 +19,7 @@ Le harnais fait ce qu'un petit modèle sur processeur fait lentement ou mal (mes
 import json, re, time
 from dalila.harnais.consignes import RAPPEL_BOUCLE, RAPPEL_LANGUE, RAPPEL_OUTIL, REPLI, note_contexte, systeme
 from dalila.harnais.garde_fous import nettoyer_entree, verifier_ancrage
+from dalila.harnais import parcours
 from dalila.harnais.vues import bloc, vue
 from dalila.moteurs.llm import MODELE_LLM, ErreurMoteur, discuter
 from dalila.traitement.registre import appeler, definitions
@@ -48,6 +49,80 @@ ETUDE = {"type": "function", "function": {
     "description": "Commencer l'étude de projet guidée : 10 questions, puis une étude en PDF. À appeler quand le "
                    "visiteur demande une étude, un dossier, un plan ou un rapport sur son projet.",
     "parameters": {"type": "object", "properties": {}}}}
+REFORMULER = {"type": "function", "function": {
+    "name": "reformuler",
+    "description": "À appeler, plutôt qu'un autre outil, quand le visiteur demande de reprendre la réponse précédente "
+                   "sous une autre forme, sans nouvelle question : « résume », « une synthèse courte », « en bref », « en "
+                   "tableau », « en liste », « explique en détail », « plus simplement », « je n'ai pas compris » (dans "
+                   "toutes les langues). forme : tableau, resume, liste, detail ou simple.",
+    "parameters": {"type": "object", "properties": {
+        "forme": {"type": "string", "enum": ["tableau", "resume", "detail", "liste", "simple"],
+                  "description": "tableau, resume (court), detail (explication détaillée), liste, simple (mots simples)"}},
+        "required": ["forme"]}}}
+FORMES = {
+    "tableau": "Réécris-la sous forme de tableau Markdown : une ligne d'en-tête « | colonne | colonne | », puis « |---|---| », "
+               "puis une ligne par élément (par exemple : étape, où, pièces). Une phrase d'introduction au plus.",
+    "resume": "Résume-la en 2 ou 3 phrases courtes : l'essentiel seulement.",
+    "detail": "Explique-la en détail, étape par étape (liste numérotée « 1. », « 2. »…). Si elle ne suffit pas, appelle "
+              "l'outil qui convient (demarche, chercher_passages) pour avoir plus de détails.",
+    "liste": "Réécris-la en liste à puces « - », un point par élément.",
+    "simple": "Réexplique-la avec des mots simples, en phrases courtes, sans jargon.",
+}
+
+
+ENTETES = {"fr": ("N°", "Étape", "Voici les étapes en tableau :", "En bref :", "Détail", "Voici le tableau :"),
+           "en": ("No.", "Step", "Here are the steps as a table:", "In short:", "Detail", "Here is the table:"),
+           "ar": ("رقم", "المرحلة", "هذه المراحل في جدول:", "باختصار:", "التفاصيل", "هذا هو الجدول:"),
+           "de": ("Nr.", "Schritt", "Hier die Schritte als Tabelle:", "Kurz gesagt:", "Detail", "Hier die Tabelle:"),
+           "tr": ("No", "Adım", "Adımlar tablo halinde:", "Kısaca:", "Ayrıntı", "İşte tablo:"),
+           "tn_latin": ("N°", "L'étape", "Hayya les étapes fi tableau:", "Bel ikhtisar:", "Tafsil", "Hayya el tableau:"),
+           "tn_arabe": ("رقم", "المرحلة", "هاذي المراحل في جدول:", "بالاختصار:", "التفاصيل", "هاذا الجدول:")}
+
+
+def _elements(texte):
+    """Les éléments d'une réponse : ses lignes de liste (« - … ») s'il y en a, sinon ses phrases ; sans les sources."""
+    lignes = [l.strip() for l in texte.splitlines() if l.strip() and not re.match(r"^\[[^\]]+\]\(https?://", l.strip())]
+    items = [re.sub(r"^[-•*]\s+|^\d+[.)]\s+", "", l) for l in lignes if re.match(r"^([-•*]|\d+[.)])\s+", l)]
+    if len(items) >= 2:
+        return items
+    phrases = re.split(r"(?<=[.!?؟])\s+", " ".join(l for l in lignes if not l.startswith("|")))
+    return [p.strip() for p in phrases if len(p.strip()) > 2]
+
+
+def mise_en_forme(forme, precedente, lg):
+    """Tableau, liste ou résumé court écrits par le harnais à partir de la réponse précédente (le modèle ajusté ne sait
+    pas écrire un tableau : vu le 2026-11-29). Aucun fait ajouté : les éléments sont repris tels quels."""
+    numero, etape, intro, bref, detail, intro_liste = ENTETES.get(lg, ENTETES["fr"])
+    items = _elements(precedente)
+    de_liste = sum(1 for l in precedente.splitlines() if re.match(r"^\s*([-•*]|\d+[.)])\s+", l)) >= 2
+    if de_liste:   # des lots, des zones : pas des « étapes »
+        etape, intro = detail, intro_liste
+    if not items:
+        return None
+    if forme == "tableau":
+        lignes = [f"| {numero} | {etape} |", "|---|---|"] + [f"| {i} | {x.replace('|', '/')} |" for i, x in enumerate(items, 1)]
+        return intro + "\n\n" + "\n".join(lignes)
+    if forme == "liste":
+        return "\n".join(f"- {x}" for x in items)
+    if forme == "resume":
+        court = items[0] if len(items) == 1 or len(items[0]) > 160 else items[0] + " " + items[1]
+        return f"{bref} {court}"
+    return None
+
+
+def reformuler(arguments, historique):
+    """Le contenu à reprendre (la dernière réponse de Dalila, sans les lignes du harnais) et la forme demandée. Les
+    faits restent ceux de cette réponse : ses nombres ont été vérifiés quand elle a été donnée."""
+    forme = (arguments or {}).get("forme") or "resume"
+    precedente = next((parcours.lignes_du_harnais(h.get("content", "")) for h in reversed(historique)
+                       if h.get("role") == "assistant" and h.get("content", "").strip()), "")
+    if not precedente:
+        return {"consigne": "Il n'y a pas de réponse précédente à reprendre : demande au visiteur sa question."}
+    return {"reponse_precedente": precedente[:3000], "forme": forme,
+            "consigne": FORMES.get(forme, FORMES["resume"]) + " Seulement ce qui est dans reponse_precedente, dans la "
+                        "langue du visiteur ; aucun chiffre nouveau."}
+
+
 CONSIGNE_HORS_SUJET = {"hors_sujet": True, "consigne": "Réponds poliment, sans aucune donnée : pour une salutation, "
                        "salue ; sinon dis que tu ne peux pas aider pour cela. Rappelle en une phrase ce que tu sais faire "
                        "(lots et zones industrielles, démarches de l'AFI, incitations, organismes d'investissement)."}
@@ -82,6 +157,7 @@ def _lieu_inconnu(res):
     return isinstance(res, dict) and "erreur" not in res and not res.get("lieux_a_proposer") and         res.get("nombre_total", res.get("nombre", 0)) is None
 
 
+OUTILS_LIEU = ("chercher_lots", "lister_zones")   # outils qui cherchent DANS un lieu : sans lieu sûr, on demande où
 LOCALISANTS = ("proche_de", "zones", "gouvernorats", "groupe_developpement_regional", "regime")  # situent sans lieu
 CRITERES = LOCALISANTS + ("lieu", "surface_min_m2", "surface_max_m2", "prix_max_m2_dt", "budget_max_dt")
 
@@ -140,6 +216,29 @@ def _sans_etapes(texte):
     return len(re.sub(r"\s+", " ", reste).strip()) < 120
 
 
+def chiffres_du_visiteur(arguments, textes, choisis=None):
+    """Garde un chiffre du projet (emplois, investissement, surface) seulement si le visiteur l'a écrit ou choisi par un
+    bouton du parcours : le modèle ne doit jamais en inventer (ils seraient répétés comme des faits)."""
+    dits = {float(re.sub(r"[\s.,](?=\d{3}\b)", "", m).replace(",", ".")) for t in textes
+            for m in re.findall(r"\d[\d\s.,]*", t or "") if re.sub(r"\D", "", m)}
+    dits |= {float(v) for k, v in (choisis or {}).items() if isinstance(v, (int, float))}
+    garde = dict(arguments)
+    for k in ("emplois", "investissement_dt", "surface_m2"):
+        v = garde.get(k)
+        if v is not None and float(v) not in dits:
+            garde.pop(k)
+    return garde
+
+
+def ecriture_du_texte(texte):
+    """« arabe » ou « latin » : l'écriture des lettres du texte, sans les nombres ni les noms de zones écrits en latin
+    au milieu d'une phrase arabe (ils ne comptent pas : la phrase reste en lettres arabes)."""
+    lettres = [c for c in re.sub(r"\[\[[^\]]*\]\]|https?://\S+", " ", texte or "") if c.isalpha()]
+    if not lettres:
+        return None
+    return "arabe" if sum("؀" <= c <= "ۿ" for c in lettres) / len(lettres) >= 0.4 else "latin"
+
+
 def _lieux(textes):
     """Lieux connus nommés dans ces textes : {(type, id): nom}."""
     out = {}
@@ -160,8 +259,10 @@ def demander_lieu(inconnu=None):
                                   "USING(zone_id) GROUP BY 1 ORDER BY n DESC LIMIT 5")]
     except Exception:  # noqa: BLE001
         gouv = []
-    quoi = f"le lieu « {inconnu} » n'est pas reconnu" if inconnu else "le visiteur n'a pas dit où il cherche"
     sonne = _sonne_comme(inconnu) if inconnu else []   # « asphyxie » -> Sfax d'abord
+    # « pas reconnu » seulement si le mot ressemble à un vrai lieu (mal entendu) ; sinon (« نحب », je veux, mis par le
+    # modèle dans le champ lieu) : le visiteur n'a simplement pas dit où (vu : « pas de lots dans « نحب » »)
+    quoi = f"le lieu « {inconnu} » n'est pas reconnu" if sonne else "le visiteur n'a pas dit où il cherche"
     gouv = list(dict.fromkeys(sonne + gouv))[:6]
     return {"nombre_total": None, "lots": [], "lieux_a_proposer": [{"nom": g} for g in gouv],
             "note": f"Recherche non faite : {quoi}. Demander au visiteur dans quel gouvernorat ou quelle zone il cherche "
@@ -184,8 +285,10 @@ def appeler_avec_lieu(nom, arguments, message, textes_visiteur=()):
     sans = {k: v for k, v in arguments.items() if k != "lieu"}
     du_visiteur = _lieux([message, *textes_visiteur])
     du_modele = _lieux([lieu])
-    if du_modele and not du_visiteur:
-        return demander_lieu(), sans                     # lieu inventé par le modèle
+    if du_modele and not du_visiteur:                    # lieu inventé par le modèle
+        # une recherche de lots ou de zones : demander où ; un autre outil (guide de projet...) : sans le lieu (vu :
+        # « 3andi projet sardine » -> conseiller(lieu="Tunis") remplacé par « où ? », réponse incompréhensible)
+        return (demander_lieu(), sans) if nom in OUTILS_LIEU else (appeler(nom, sans), sans)
     if du_modele and not set(du_modele) & set(du_visiteur):
         du_message = _lieux([message])                   # le modèle a pris un autre lieu : celui du visiteur
         arguments = {**arguments, "lieu": next(iter((du_message or du_visiteur).values()))}
@@ -201,7 +304,7 @@ def appeler_avec_lieu(nom, arguments, message, textes_visiteur=()):
         res3 = appeler(nom, sans)
         if not _lieu_inconnu(res3):
             return res3, sans
-    return demander_lieu(lieu), sans
+    return (demander_lieu(lieu), sans) if nom in OUTILS_LIEU else (appeler(nom, sans), sans)
 
 
 def _langue(texte):
@@ -222,7 +325,8 @@ class Agent:
     def __init__(self, modele=None, delai_s=35.0, etapes_max=6, appels_par_etape=4):
         self.modele = modele or MODELE_LLM
         self.delai_s, self.etapes_max, self.appels_par_etape = delai_s, etapes_max, appels_par_etape
-        self.outils = [d for d in definitions() if d["function"]["name"] not in OUTILS_CACHES] + [HORS_SUJET, ETUDE]
+        self.outils = [d for d in definitions() if d["function"]["name"] not in OUTILS_CACHES] + [HORS_SUJET, ETUDE,
+                                                                                                   REFORMULER]
 
     def prechauffer(self):
         """Au démarrage du service : charge le modèle de recherche (BGE-M3) et le modèle de langue, et fait lire une
@@ -243,14 +347,37 @@ class Agent:
         debut = time.time()
         fin = debut + self.delai_s
         message, historique = nettoyer_entree(message, historique)
-        messages = [systeme(), *historique, {"role": "user", "content": message + note_contexte(contexte)}]
+        pour_le_modele = [{**h, "content": parcours.lignes_du_harnais(h.get("content", ""))} if h.get("role") == "assistant"
+                          else h for h in historique]
+        messages = [systeme(), *pour_le_modele, {"role": "user", "content": message + note_contexte(contexte)}]
         journal, resultats, deja = [], [], {}
+        precedentes = [h.get("content", "") for h in historique if h.get("role") == "assistant"][-6:]
         relance, rappels, a_lire, relance_demarche, refus_hors_sujet = False, 0, 0, False, False
         # ce que le visiteur a dit avant (lieux déjà nommés) et ce que la carte a transmis : un lieu de là n'est pas inventé
         textes_visiteur = [h.get("content", "") for h in historique if h.get("role") == "user"][-6:] + \
             [note_contexte(contexte)]
+        # parcours guidé (conversation suivie) : ce que le visiteur a choisi par les boutons, d'après la conversation
+        echanges = [(h.get("role"), h.get("content", "")) for h in historique if h.get("role") in ("user", "assistant")]
+        lieux_de = lambda t: [(k[0], nom) for k, nom in _lieux([t]).items()]  # noqa: E731
+        etat_avant = parcours.etat(echanges, lieux_de)
+        etat = parcours.etat(echanges + [("user", message)], lieux_de)
 
         detectee = _langue(message)  # BF1 : langue et écriture du message (modèles, aucune règle)
+        # langue des questions du parcours : celle de la dernière vraie phrase du visiteur (un clic, un nom de zone ne
+        # disent rien de sa langue)
+        langue_parcours = detectee
+        tout = echanges + [("user", message)]
+
+        def un_clic(i):
+            texte = tout[i][1]
+            avant = next((t for r_, t in reversed(tout[:i]) if r_ == "assistant"), "")
+            return parcours.est_un_clic(texte) or bool(parcours.zone_de_la_fiche(texte)) or \
+                f"[[CHOIX:{texte.strip()}]]" in avant
+        if un_clic(len(tout) - 1) or len(message.split()) < 3:
+            for i in range(len(tout) - 2, -1, -1):
+                if tout[i][0] == "user" and not un_clic(i) and len(tout[i][1].split()) >= 3:
+                    langue_parcours = _langue(tout[i][1]) or detectee
+                    break
 
         def sortie(texte, source, ancrage=None, etape=0, erreur=None, texte_modele=None):
             return {"reponse": texte, "texte_modele": texte_modele, "source": source, "outils": journal,
@@ -263,11 +390,48 @@ class Agent:
             message=message[:200], interface="")}  # la langue du message prime : jamais celle de l'interface
 
         def sortie_repli(etape, erreur, ancrage=None):
-            faits = bloc(resultats, detectee.get("langue"), detectee.get("ecriture"))  # restent exacts, même sans la phrase
+            faits = bloc(resultats, langue_parcours.get("langue"), langue_parcours.get("ecriture"), etat)  # exacts, même sans la phrase
             return sortie(repli + ("\n\n" + faits if faits else ""), "repli", ancrage, etape, erreur)
 
         if not message:
             return sortie(repli, "repli", erreur="message vide")
+
+        if parcours.zone_de_la_fiche(message):
+            args = {"zone_id": parcours.zone_de_la_fiche(message)}
+            res = appeler("fiche_zone", args)
+            resultats.append(("fiche_zone", res))
+            journal.append({"etape": 0, "outil": "fiche_zone", "arguments": args, "par": "parcours",
+                            "erreur": res.get("erreur"), "duree_s": 0, "duree_modele_s": 0})
+            messages.append({"role": "assistant", "content": "",
+                             "tool_calls": [{"function": {"name": "fiche_zone", "arguments": args}}]})
+            contenu = vue("fiche_zone", res)
+            a_lire += len(contenu)
+            messages.append({"role": "tool", "tool_name": "fiche_zone", "content": contenu})
+        elif etat.get("activite") and "activite" not in etat_avant and etat["activite"] != "passe" and etat.get("lieu"):
+            crit = parcours.criteres(etat)
+            args = {"secteur": etat["activite"][:200], "lieu": crit.get("lieu")}
+            if crit.get("surface_max_m2") or crit.get("surface_min_m2"):
+                args["surface_m2"] = crit.get("surface_min_m2") or crit.get("surface_max_m2")
+            res = appeler("conseiller", args)
+            resultats.append(("conseiller", res))
+            journal.append({"etape": 0, "outil": "conseiller", "arguments": args, "par": "parcours",
+                            "erreur": res.get("erreur"), "duree_s": 0, "duree_modele_s": 0})
+            messages.append({"role": "assistant", "content": "",
+                             "tool_calls": [{"function": {"name": "conseiller", "arguments": args}}]})
+            contenu = vue("conseiller", res)
+            a_lire += len(contenu)
+            messages.append({"role": "tool", "tool_name": "conseiller", "content": contenu})
+        elif parcours.reponse_du_parcours(etat_avant, etat) and parcours.criteres(etat).get("lieu"):
+            args = parcours.criteres(etat)
+            res = appeler("chercher_lots", args)
+            resultats.append(("chercher_lots", res))
+            journal.append({"etape": 0, "outil": "chercher_lots", "arguments": args, "par": "parcours",
+                            "erreur": res.get("erreur"), "duree_s": 0, "duree_modele_s": 0})
+            messages.append({"role": "assistant", "content": "",
+                             "tool_calls": [{"function": {"name": "chercher_lots", "arguments": args}}]})
+            contenu = vue("chercher_lots", res)
+            a_lire += len(contenu)
+            messages.append({"role": "tool", "tool_name": "chercher_lots", "content": contenu})
 
         for etape in range(1, self.etapes_max + 1):
             reste = fin - time.time()
@@ -321,12 +485,26 @@ class Agent:
                         cle = c["nom"] + json.dumps(c["arguments"], sort_keys=True, ensure_ascii=False)
                     elif c["nom"] == "hors_sujet":
                         res = CONSIGNE_HORS_SUJET
+                    elif c["nom"] == "reformuler":   # tableau, résumé, détail : à partir de la réponse précédente
+                        res = reformuler(c["arguments"], historique)
+                        lg_f = parcours.cle_langue(langue_parcours.get("langue"), langue_parcours.get("ecriture"))
+                        faite = mise_en_forme(res.get("forme"), res.get("reponse_precedente") or "", lg_f)
+                        if faite:   # écrit par le harnais : immédiat, fidèle, sans seconde lecture du modèle
+                            journal.append({"etape": etape, "outil": "reformuler", "arguments": c["arguments"],
+                                            "erreur": None, "duree_s": 0, "duree_modele_s": r["duree_s"]})
+                            return sortie(faite, "dalila", {"ok": True, "nombres_inconnus": [], "balises_inconnues": []},
+                                          etape, texte_modele=faite)
                     elif cle in deja:
                         res = deja[cle]
                     elif c["nom"] in OUTILS_CACHES:
                         res = {"erreur": f"outil inconnu : {c['nom']}"}
                     else:
                         modele_args = dict(c["arguments"])
+                        if c["nom"] == "chercher_lots":
+                            c["arguments"] = {**c["arguments"], **parcours.criteres(etat)}
+                        if c["nom"] == "conseiller":   # vu : 50 emplois et 10 000 000 DT que le visiteur n'a pas dits
+                            c["arguments"] = chiffres_du_visiteur(c["arguments"], [message, *textes_visiteur],
+                                                                  parcours.criteres(etat))
                         res, c["arguments"] = appeler_avec_lieu(c["nom"], c["arguments"], message, textes_visiteur)
                         if modele_args != c["arguments"]:
                             c["arguments_modele"] = modele_args  # lieu inconnu remplacé : gardé pour l'apprentissage
@@ -347,7 +525,10 @@ class Agent:
                 texte = _phrases_completes(texte)
             if texte.strip("`'\" ") in {d["function"]["name"] for d in self.outils} or texte.lstrip().startswith("<tool_call"):
                 texte = ""  # nom d'outil ou appel inachevé écrit au lieu d'un appel (vu : « <tool_call> ») : relancé
-            ancrage = verifier_ancrage(texte, [res for _, res in resultats], message)
+            # les réponses précédentes de Dalila comptent comme connues : leurs nombres ont été vérifiés quand elles
+            # ont été données (un résumé ou un tableau les reprend)
+            ancrage = verifier_ancrage(texte, [res for _, res in resultats] + [{"reponses_precedentes": precedentes}],
+                                       message)
             boucle = degenere(texte)
             if ancrage["ok"] and texte and not boucle and not relance_demarche and \
                     any(n == "demarche" for n, _ in resultats) and _sans_etapes(texte) and fin - time.time() > 8:
@@ -356,7 +537,20 @@ class Agent:
                 messages.append({"role": "user", "content": RAPPEL_DEMARCHE})
                 continue
             if ancrage["ok"] and texte and not boucle:
-                faits = bloc(resultats, detectee.get("langue"), detectee.get("ecriture"))
+                # une bulle, une écriture : la question et les boutons du harnais suivent l'écriture de la phrase de
+                # Dalila juste au-dessus (vu : phrase en lettres arabes, question en arabizi dans la même bulle)
+                ecr = ecriture_du_texte(texte) or langue_parcours.get("ecriture")
+                langue_parcours = {**langue_parcours, "ecriture": ecr}
+                faits = bloc(resultats, langue_parcours.get("langue"), langue_parcours.get("ecriture"), etat)
+                lg_p = parcours.cle_langue(langue_parcours.get("langue"), langue_parcours.get("ecriture"))
+                if parcours.zone_de_la_fiche(message):   # après la fiche : l'étude et la demande restent proposées
+                    faits = "\n".join(x for x in (faits, "\n".join(parcours.suites(lg_p))) if x)
+                elif "activite" in etat_avant or "activite" not in etat or not etat.get("lieu"):
+                    pass
+                elif not any(n == "chercher_lots" for n, _ in resultats):   # activité donnée : les suites du parcours
+                    faits = "\n".join(x for x in (faits, "\n".join(parcours.suites(
+                        parcours.cle_langue(langue_parcours.get("langue"), langue_parcours.get("ecriture")),
+                        etat.get("zone")))) if x)
                 return sortie(texte + ("\n\n" + faits if faits else ""), "dalila", ancrage, etape,
                               texte_modele=texte)
             if relance:

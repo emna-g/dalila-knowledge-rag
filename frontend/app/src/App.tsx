@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { List, Scale, X } from 'lucide-react'
+import { List, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Scale, X } from 'lucide-react'
 import clsx from 'clsx'
 import { api } from './api'
 import { useLangue, useNom } from './langue'
@@ -12,6 +12,8 @@ import { FicheZone } from './components/FicheZone'
 import { Comparateur } from './components/Comparateur'
 import { DemandeAcquisition } from './components/DemandeAcquisition'
 import { Dalila, Anneau, type Demande } from './dalila/Dalila'
+
+const LARGEUR_MIN = 320, LARGEUR_MAX = 760   // panneau de gauche, en pixels
 
 /** Lien partageable : #zone=931402&lot=261 */
 function lireAdresse(): { zone: number | null; lot: number | null } {
@@ -33,7 +35,10 @@ export default function App() {
   const [fond, setFond] = useState<'plan' | 'satellite'>('plan')
   const [comparer, setComparer] = useState<number[]>([])
   const [comparateur, setComparateur] = useState(false)
-  const [dalila, setDalila] = useState(() => window.innerWidth >= 1280)
+  const [dalila, setDalila] = useState(false)   // réduite au départ : le bouton « Demander à Dalila » l'ouvre
+  // panneau de gauche (ordinateur) : largeur réglable à la souris (gardée), plein écran, ou replié
+  const [largeur, setLargeur] = useState(() => { try { return Math.min(LARGEUR_MAX, Math.max(LARGEUR_MIN, Number(localStorage.getItem('afi_panneau_largeur')) || 400)) } catch { return 400 } })
+  const [modePanneau, setModePanneau] = useState<'normal' | 'plein' | 'replie'>('normal')
   const [demande, setDemande] = useState<Demande | null>(null)
   const [contexte, setContexte] = useState<Record<string, unknown> | null>(null)
   const [panneauMobile, setPanneauMobile] = useState(false)
@@ -45,7 +50,7 @@ export default function App() {
 
   const choisirZone = useCallback((id: number | null, lot: number | null = null) => {
     setZoneId(id); setLotId(lot)
-    if (id != null) setPanneauMobile(true)
+    if (id != null) { setPanneauMobile(true); setModePanneau((m) => (m === 'replie' ? 'normal' : m)) }   // la fiche se voit
     if (id == null) { setLots([]); return }
     api.lots(id).then((l) => setLots(l)).catch(() => setLots([]))
   }, [])
@@ -93,6 +98,22 @@ export default function App() {
 
   const basculerComparer = (id: number) => setComparer((c) => c.includes(id) ? c.filter((x) => x !== id) : [...c, id].slice(-3))
   const mobile = () => window.innerWidth < 1024
+  const { rtl } = useLangue()
+  const glisser = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const x0 = e.clientX, l0 = largeur, cible = e.currentTarget
+    cible.setPointerCapture(e.pointerId)
+    const bouge = (ev: PointerEvent) => setLargeur(Math.min(LARGEUR_MAX, Math.max(LARGEUR_MIN, l0 + (ev.clientX - x0) * (rtl ? -1 : 1))))
+    const fin = () => {
+      cible.removeEventListener('pointermove', bouge); cible.removeEventListener('pointerup', fin)
+      setLargeur((l) => { try { localStorage.setItem('afi_panneau_largeur', String(Math.round(l))) } catch { /* navigation privée */ } return l })
+    }
+    cible.addEventListener('pointermove', bouge); cible.addEventListener('pointerup', fin)
+  }
+  const auClavier = (e: React.KeyboardEvent) => {
+    const pas = (e.key === 'ArrowRight' ? 32 : e.key === 'ArrowLeft' ? -32 : 0) * (rtl ? -1 : 1)
+    if (pas) { e.preventDefault(); setLargeur((l) => Math.min(LARGEUR_MAX, Math.max(LARGEUR_MIN, l + pas))) }
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -103,10 +124,34 @@ export default function App() {
       <main className="relative flex min-h-0 flex-1">
         {/* panneau : à gauche sur ordinateur, en bas de l'écran sur téléphone (la carte reste visible) */}
         <aside aria-label={zone ? nom(zone.nom, zone.nom_ar) : t.rechercheTitre}
+          style={{ '--lp': `${largeur}px` } as React.CSSProperties}
+          onKeyDown={(e) => { if (e.key === 'Escape' && modePanneau === 'plein') setModePanneau('normal') }}
           className={clsx('z-30 bg-white transition-transform duration-300',
             'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:h-[52dvh] max-lg:rounded-t-3xl max-lg:shadow-flotte',
-            'lg:relative lg:w-[400px] lg:shrink-0 lg:border-e lg:border-trait',
+            modePanneau === 'plein' ? 'lg:absolute lg:inset-0 lg:z-30 lg:w-full'
+              : modePanneau === 'replie' ? 'lg:hidden' : 'lg:relative lg:w-[var(--lp)] lg:shrink-0 lg:border-e lg:border-trait',
             panneauMobile ? 'max-lg:translate-y-0' : 'max-lg:translate-y-full')}>
+          {/* ordinateur : poignée pour élargir ou réduire, plein écran, replier */}
+          {modePanneau === 'normal' && (
+            <div role="separator" aria-orientation="vertical" aria-label={t.redimensionner} title={t.redimensionner} tabIndex={0}
+              aria-valuemin={LARGEUR_MIN} aria-valuemax={LARGEUR_MAX} aria-valuenow={Math.round(largeur)}
+              onPointerDown={glisser} onKeyDown={auClavier}
+              className="group absolute inset-y-0 -end-1.5 z-40 hidden w-3 cursor-col-resize touch-none lg:block">
+              <span className="mx-auto block h-full w-0.5 bg-transparent transition group-hover:bg-lien group-focus-visible:bg-lien" />
+            </div>
+          )}
+          <div className={clsx('absolute top-1/2 z-40 hidden -translate-y-1/2 flex-col gap-1 rounded-xl bg-white p-1 shadow-carte ring-1 ring-trait lg:flex',
+            modePanneau === 'plein' ? 'end-3' : '-end-5')}>
+            <button type="button" onClick={() => setModePanneau(modePanneau === 'plein' ? 'normal' : 'plein')}
+              aria-label={modePanneau === 'plein' ? t.quitterPleinEcran : t.pleinEcran} title={modePanneau === 'plein' ? t.quitterPleinEcran : t.pleinEcran}
+              className="grid size-8 place-items-center rounded-lg text-marine hover:bg-fond">
+              {modePanneau === 'plein' ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
+            </button>
+            <button type="button" onClick={() => setModePanneau('replie')} aria-label={t.replierPanneau} title={t.replierPanneau}
+              className="grid size-8 place-items-center rounded-lg text-marine hover:bg-fond">
+              <PanelLeftClose size={16} aria-hidden className="rtl:rotate-180" />
+            </button>
+          </div>
           <div className="flex h-11 items-center justify-center lg:hidden">
             <span className="h-1.5 w-12 rounded-full bg-trait" aria-hidden />
             <button type="button" onClick={() => setPanneauMobile(false)} aria-label={t.fermer}
@@ -139,6 +184,12 @@ export default function App() {
               erreur ? 'bg-alerte text-white' : 'bg-white/95')} role="status">
               {erreur ? t.erreurZones : t.chargement}
             </div>
+          )}
+          {modePanneau === 'replie' && (
+            <button type="button" onClick={() => setModePanneau('normal')} aria-label={t.ouvrirPanneau} title={t.ouvrirPanneau}
+              className="absolute top-1/2 start-0 z-20 hidden -translate-y-1/2 rounded-e-xl bg-white p-2.5 text-marine shadow-carte ring-1 ring-trait hover:bg-fond lg:block">
+              <PanelLeftOpen size={18} aria-hidden className="rtl:rotate-180" />
+            </button>
           )}
           {!panneauMobile && (
             <button type="button" onClick={() => setPanneauMobile(true)}
@@ -188,7 +239,6 @@ export default function App() {
 
       <footer className="hidden h-9 items-center border-t border-trait bg-white px-6 text-xs text-doux md:flex">
         {t.droits}
-        <span className="ms-auto">{t.source}</span>
       </footer>
 
       <AnimatePresence>

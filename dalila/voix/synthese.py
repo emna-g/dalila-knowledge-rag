@@ -1,4 +1,8 @@
-"""Texte vers voix (BF8, BNF7) : Piper (licence MIT), local, rapide sur processeur.
+"""Texte vers voix (BF8, BNF7), local, sur processeur : Piper (MIT), rapide (moins de 2 s par réponse). Voix de femme
+en français, anglais et allemand ; Piper n'en a pas en arabe ni en turc (voix d'homme).
+Essayé le 2026-11-28 : Libra-TTS (Apache 2.0, voix de femme aussi en arabe) : environ 4 s de calcul par seconde de
+parole sur ce processeur (30 s par réponse), et cassé une fois compressé en int8 ; gardé en option pour un serveur plus
+rapide : DALILA_TTS=libra (.env), paquet libra-tts à installer (voir docs/decisions.md).
 
     from dalila.voix.synthese import lire
     lire("7 lots disponibles à Jendouba...", lang="fr") -> octets WAV, ou None si aucune voix ne convient
@@ -10,10 +14,17 @@ rend la note, l'API la met dans l'en-tête X-Dalila-Lecture) ; l'arabizi est d'a
 synthèse vocale »). Les mots français mêlés restent tels quels. Avant lecture, les balises de la carte sont remplacées
 par leur libellé, les liens retirés, les unités dites en mots.
 """
-import io, re, threading, wave
+import io, logging, os, re, threading, wave
 from dalila.config import MODELES
 
-VOIX = {"fr": "fr_FR-siwis-medium", "en": "en_US-ljspeech-medium", "de": "de_DE-thorsten-medium",
+log = logging.getLogger("dalila.voix")
+MOTEUR = os.environ.get("DALILA_TTS", "piper")   # « libra » : voir plus haut
+# Libra-TTS (Ekam/Libra-TTS, commit épinglé dans requirements.txt) : voix de femme ; nina lit aussi le français et
+# l'allemand (langue passée explicitement), aliya est la voix de leur exemple arabe
+VOIX_LIBRA = {"fr": "nina", "en": "nina", "de": "nina", "ar": "aliya"}
+_libra = {}
+
+VOIX = {"fr": "fr_FR-siwis-medium", "en": "en_US-ljspeech-medium", "de": "de_DE-kerstin-medium",
         "tr": "tr_TR-dfki-medium", "ar": "ar_JO-kareem-medium"}
 DIALECTES_ARABES = {"aeb", "tn"}
 UNITES = {  # ce que la voix doit dire à la place des symboles
@@ -41,7 +52,23 @@ def voix_pour(lang, texte):
     return "ar" if _arabe(texte) else "fr"
 
 
+def _tableaux_en_phrases(texte):
+    """| Étape | Pièce | -> « Étape, Pièce. » ; la ligne |---| est sautée : jamais de barres lues à voix haute."""
+    out = []
+    for l in texte.splitlines():
+        s = l.strip()
+        if s.startswith("|") and s.endswith("|"):
+            if re.fullmatch(r"\|?(\s*:?-{2,}:?\s*\|)+\s*", s):
+                continue
+            cellules = [c.strip() for c in s.strip("|").split("|") if c.strip()]
+            out.append(", ".join(cellules) + ".")
+        else:
+            out.append(l)
+    return "\n".join(out)
+
+
 def texte_a_lire(texte, code):
+    texte = _tableaux_en_phrases(texte).replace("**", "")
     t = re.sub(r"\[\[(?:ZONE|LOT):[^:\]]*:([^\]]*)\]\]", r"\1", texte)   # [[LOT:5200:A30]] -> A30
     t = re.sub(r"\[\[CHOIX:([^\]]*)\]\]", r"\1.", t)
     t = re.sub(r"\[\[PDF:.*?\]\]", "", t)
@@ -102,6 +129,28 @@ def lire_avec_note(texte, lang=None):
     return lire(texte, code), note
 
 
+def _moteur_libra():
+    with _verrou:
+        if "tts" not in _libra:
+            from libra_tts import LibraTTS
+            _libra["tts"] = LibraTTS(backend="onnx", threads=int(os.environ.get("DALILA_LLM_FILS", "8")))
+        return _libra["tts"]
+
+
+def _lire_libra(a_lire, code):
+    import numpy as np
+    tts = _moteur_libra()
+    audio = tts.synthesize(a_lire, voice=VOIX_LIBRA[code], lang="auto" if code in ("en", "ar") else code)
+    pcm = (np.clip(np.asarray(audio, dtype=np.float32), -1, 1) * 32767).astype("<i2")
+    sortie = io.BytesIO()
+    with wave.open(sortie, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(tts.sample_rate)
+        w.writeframes(pcm.tobytes())
+    return sortie.getvalue()
+
+
 def lire(texte, lang=None):
     code = voix_pour(lang, texte)
     if code is None:
@@ -109,6 +158,11 @@ def lire(texte, lang=None):
     a_lire = texte_a_lire(texte, code)
     if not a_lire:
         return None
+    if MOTEUR == "libra" and code in VOIX_LIBRA:
+        try:
+            return _lire_libra(a_lire, code)
+        except Exception:  # noqa: BLE001  (Libra absent ou en panne : Piper lit à sa place)
+            log.exception("Libra-TTS : lecture par Piper")
     sortie = io.BytesIO()
     with wave.open(sortie, "wb") as w:
         _charger(code).synthesize_wav(a_lire, w)

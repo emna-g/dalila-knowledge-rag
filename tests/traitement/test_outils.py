@@ -104,15 +104,40 @@ def test_conversation_suivie():
     assert _sonne_comme("asphyxie")[0] == "Sfax" and _sonne_comme("biserte")[0] == "Bizerte"
     tunis = appeler("chercher_lots", {"lieu": "تونس"})
     assert tunis["nombre_total"] == 0 and tunis["ailleurs"] and "[[CHOIX:" in bloc([("chercher_lots", tunis)])
-    biz = appeler("chercher_lots", {"lieu": "Bizerte"})
-    assert biz["a_preciser"] == ["surface", "budget"]
-    assert "[[CHOIX:moins de 1 000 m²]]" in bloc([("chercher_lots", biz)], "fr")
-    assert "[[CHOIX:أقل من 1000 م²]]" in bloc([("chercher_lots", biz)], "tn", "arabe")
-    assert "[[CHOIX:a9al men 1000 m²]]" in bloc([("chercher_lots", biz)], "tn", "latin")
-    assert appeler("chercher_lots", {"lieu": "Bizerte", "surface_min_m2": 3000, "budget_max_dt": 300000})["a_preciser"] == []
+    biz = appeler("chercher_lots", {"lieu": "Bizerte"})   # lots de 1 020 à 11 608 m² : « moins de 1 000 m² » inutile
+    assert "[[CHOIX:de 1 000 à 5 000 m²]]" in bloc([("chercher_lots", biz)], "fr")
+    assert "moins de 1 000 m²" not in bloc([("chercher_lots", biz)], "fr")
+    assert "[[CHOIX:بين 1000 و5000 م²]]" in bloc([("chercher_lots", biz)], "tn", "arabe")   # tunisien en lettres arabes
+    assert "[[CHOIX:من 1000 إلى 5000 م²]]" in bloc([("chercher_lots", biz)], "ar")          # arabe standard
+    assert "[[CHOIX:bin 1000 w 5000 m²]]" in bloc([("chercher_lots", biz)], "tn", "latin")
     assert _sans_etapes("للتواصل مع الوكالة، اتصل بـ +216 71 124 260 أو عبر البريد الإلكتروني afi@afi.nat.tn.")
     assert not _sans_etapes("Pour acheter un terrain : 1. déposez une demande d'acquisition au bureau d'ordre central ; "
                             "2. déposez-la aussi au gouvernorat ; 3. la commission d'attribution valide ; 4. le contrat.")
+
+
+def test_parcours_guide():
+    """Après le lieu : zone (s'il y en a plusieurs), surface, budget, proximité, activité, puis les suites ; un clic est
+    compris dans toutes les langues ; « peu importe » compte ; un nouveau lieu recommence ; les choix passent dans la
+    recherche."""
+    from dalila.harnais import parcours as P
+    from dalila.harnais.agent import _lieux
+    ld = lambda t: [(k[0], n) for k, n in _lieux([t]).items()]  # noqa: E731
+    e = P.etat([("user", "je cherche un lot à Sidi Bouzid")], ld)
+    r = appeler("chercher_lots", P.criteres(e))
+    q = P.prochaine(r, e, "fr")
+    assert q[0] == P.T["zone"]["fr"] and "[[CHOIX:Toutes les zones]]" in q
+    ech = [("user", "je cherche un lot à Sidi Bouzid"), ("assistant", " | ".join(q)), ("user", "Om Laatham Sidi Bouzid")]
+    e = P.etat(ech, ld)
+    assert e == {"lieu": "Sidi Bouzid", "zone": "OM Laatham Sidi Bouzid"}     # une zone, pas un nouveau parcours
+    ech += [("assistant", P.T["surface"]["fr"]), ("user", "1.000 ile 5.000 m² arası")]   # clic en turc : compris
+    e = P.etat(ech, ld)
+    assert e["surface"] == (1000, 5000) and P.criteres(e)["surface_min_m2"] == 1000
+    ech += [("assistant", P.T["budget"]["fr"]), ("user", "Peu importe")]
+    assert P.etat(ech, ld)["budget"] == "passe"
+    ech += [("assistant", P.T["activite"]["fr"]), ("user", "conserverie de poisson")]
+    assert P.etat(ech, ld)["activite"] == "conserverie de poisson"
+    assert "[[DEMANDE]]" in P.suites("fr", "OM Laatham Sidi Bouzid")
+    assert P.etat(ech + [("user", "et à Sfax ?")], ld) == {"lieu": "Sfax"}      # nouveau lieu : nouveau parcours
 
 
 def test_vues_et_bloc():
@@ -124,7 +149,7 @@ def test_vues_et_bloc():
     assert b.count("[[LOT:") == min(5, len(r["lots"]))
     faits = "\n".join(l for l in b.splitlines() if not l.startswith("[[CHOIX:"))   # boutons pour affiner : textes d'interface
     assert verifier_ancrage(faits, [r], "")["ok"]  # chaque nombre et balise des faits vient du résultat
-    assert b.count("[[CHOIX:") == 3                # surface donnée, pas le budget : une question, trois réponses
+    assert "[[CHOIX:" in b                         # la question suivante du parcours et ses boutons
     for nom, args in (("demarche", {"service": "acquisition"}), ("chercher_passages", {"question": "TIA"}),
                       ("fiche_zone", {"zone_id": "931206"})):
         assert len(vue(nom, appeler(nom, args))) <= TAILLE_VUE + 20
@@ -206,6 +231,25 @@ def test_registre_robuste():
     noms = {d["function"]["name"] for d in definitions()}
     assert noms == {"relier_concepts", "conseiller", "resoudre_lieu", "chercher_lots", "fiche_zone", "lister_zones",
                     "zones_proches", "demarche", "chercher_passages"}
+
+
+def test_reformuler_tableau_resume():
+    """« Résume-moi les étapes sous forme de tableau », « une synthèse courte » : écrits par le harnais à partir de la
+    réponse précédente (aucun fait ajouté) ; ses nombres, vérifiés quand elle a été donnée, restent admis."""
+    from dalila.harnais.agent import mise_en_forme, reformuler
+    from dalila.harnais.garde_fous import verifier_ancrage
+    prec = ("Pour acheter un lot, déposez une demande d'acquisition au bureau d'ordre central. "
+            "La commission d'attribution valide. Les frais de 150 DT sont à confirmer.")
+    h = [{"role": "user", "content": "Quels documents ?"}, {"role": "assistant", "content": prec + chr(10) + "[[CHOIX:Peu importe]]"}]
+    r = reformuler({"forme": "tableau"}, h)
+    assert r["reponse_precedente"] == prec                                   # sans les lignes du harnais
+    t = mise_en_forme("tableau", prec, "fr")
+    assert "| N° | Étape |" in t and t.count(chr(10) + "| ") == 4             # en-tête + 3 étapes
+    assert mise_en_forme("tableau", prec, "tn_arabe").startswith("هاذي المراحل")
+    assert mise_en_forme("resume", prec, "fr").startswith("En bref :")
+    assert mise_en_forme("liste", prec, "fr").count("- ") == 3
+    assert verifier_ancrage(t, [{"reponses_precedentes": [prec]}], "")["ok"]
+    assert not verifier_ancrage(t.replace("150", "900"), [{"reponses_precedentes": [prec]}], "")["ok"]
 
 
 if __name__ == "__main__":

@@ -68,10 +68,10 @@ export function Admin() {
   }
   if (!compte) return <div className="min-h-full bg-fond" aria-busy="true" />
 
-  const onglets: { id: Onglet; titre: string; sous: string; Icone: typeof Brain }[] = [
-    { id: 'questions', titre: 'Questions mal traitées', sous: 'BF12', Icone: MessageCircleQuestion },
-    { id: 'apprentissage', titre: 'Apprentissage', sous: 'BF21', Icone: Brain },
-    { id: 'sources', titre: 'Sources', sous: 'BF15', Icone: Globe2 },
+  const onglets: { id: Onglet; titre: string; Icone: typeof Brain }[] = [
+    { id: 'questions', titre: 'Questions mal traitées', Icone: MessageCircleQuestion },
+    { id: 'apprentissage', titre: 'Apprentissage', Icone: Brain },
+    { id: 'sources', titre: 'Sources', Icone: Globe2 },
   ]
 
   return (
@@ -94,11 +94,11 @@ export function Admin() {
           </button>
         </div>
         <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 sm:px-6" role="tablist" aria-label="Écrans d'administration">
-          {onglets.map(({ id, titre, sous, Icone }) => (
+          {onglets.map(({ id, titre, Icone }) => (
             <button key={id} type="button" role="tab" aria-selected={onglet === id} onClick={() => setOnglet(id)}
               className={clsx('flex min-h-12 shrink-0 items-center gap-2 border-b-[3px] px-3 text-sm font-semibold transition',
                 onglet === id ? 'border-marine text-marine' : 'border-transparent text-doux hover:text-marine')}>
-              <Icone size={17} aria-hidden /> {titre} <span className="rounded bg-brume px-1.5 py-0.5 text-[11px] font-medium text-doux">{sous}</span>
+              <Icone size={17} aria-hidden /> {titre}
             </button>
           ))}
         </nav>
@@ -264,6 +264,7 @@ const STATUTS: Record<Appris['statut'], { nom: string; classe: string }> = {
 const CONTROLES: Record<string, string> = {
   anonyme_sans_chiffre: 'Anonyme et sans chiffre', anonyme_et_pas_un_nombre: 'Anonyme, pas un nombre',
   lieu_existe: 'Le lieu existe', concept_existe: "L'activité existe", nom_libre: "Nom pas déjà pris",
+  ressemble_au_lieu: 'Ressemble au nom du lieu', peut_nommer_une_activite: "Peut nommer une activité (ni lieu, ni mot courant)",
   pas_libelle_d_un_autre: "Pas le nom d'une autre activité", designe_ce_lieu: 'Mène bien à ce lieu',
   mene_a_l_activite: "Mène bien à l'activité", noms_officiels_inchanges: 'Noms officiels inchangés',
   tests_des_outils: 'Tests des outils réussis', noms_changes: 'Noms changés',
@@ -314,7 +315,7 @@ function Apprentissage({ onRefus }: { onRefus: (m: string) => void }) {
       <div className="mt-4">
         <Etat charge={r.charge} erreur={r.erreur} vide={!r.donnees} onRecharger={r.recharger}>
           {lignes.length === 0 ? (
-            <p className="rounded-2xl border border-trait bg-white p-8 text-center text-doux">{liste.length ? 'Aucun élément ne correspond.' : "Rien d'appris pour l'instant : il faut au moins 2 conversations qui montrent la même chose. Le cycle se lance avec python -m dalila.apprentissage.lieux_appris et synonymes_appris."}</p>
+            <p className="rounded-2xl border border-trait bg-white p-8 text-center text-doux">{liste.length ? 'Aucun élément ne correspond.' : "Rien d'appris pour l'instant : il faut au moins 2 conversations qui montrent la même chose. Le cycle tourne chaque semaine avec le rafraîchissement des sources (python -m dalila.sources.hebdo), ou à la main : python -m dalila.apprentissage.lieux_appris et synonymes_appris."}</p>
           ) : (
             <ul className="space-y-3">
               {lignes.map((a) => (

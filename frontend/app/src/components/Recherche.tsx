@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Building2, ChevronDown, FileText, Gavel, Landmark, RotateCcw, Scale, Search, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { Building2, ChevronDown, FileText, Gavel, Landmark, MapPin, RotateCcw, Scale, Search, SlidersHorizontal, Sparkles } from 'lucide-react'
 import clsx from 'clsx'
 import { nombre } from '../i18n'
 import { useLangue, useNom } from '../langue'
@@ -62,6 +62,42 @@ export function Recherche({ zones, resultats, chargement, filtres, setFiltres, o
   }, [zones])
   const total = useMemo(() => zones.reduce((s, z) => s + z.lots_disponibles, 0), [zones])
   const maj = (p: Partial<Filtres>) => setFiltres({ ...filtres, ...p })
+
+  /* suggestions pendant la frappe : zones (nom, gouvernorat, lots disponibles) puis gouvernorats ; ce qui commence par
+     le texte d'abord, puis ce qui le contient ; noms arabes compris */
+  const idListe = useId()
+  const [suggOuvertes, setSuggOuvertes] = useState(false)
+  const [actif, setActif] = useState(-1)
+  type Sugg = { type: 'zone'; id: number; libelle: string; sous: string; lots: number } | { type: 'gouv'; fr: string; libelle: string }
+  const suggestions = useMemo<Sugg[]>(() => {
+    const brut = filtres.texte.trim()
+    const q = sansAccents(brut)
+    if (!q) return []
+    const rang = (fr: string, ar?: string | null) => {
+      const n = sansAccents(fr)
+      if (n.startsWith(q) || (ar ?? '').startsWith(brut)) return 0
+      if (n.split(/[\s-]+/).some((m) => m.startsWith(q))) return 1
+      return n.includes(q) || (ar ?? '').includes(brut) ? 2 : -1
+    }
+    const zs = zones.map((z) => ({ z, r: rang(z.nom, z.nom_ar) })).filter((x) => x.r >= 0)
+      .sort((a, b) => a.r - b.r || b.z.lots_disponibles - a.z.lots_disponibles).slice(0, 6)
+      .map(({ z }) => ({ type: 'zone' as const, id: z.zone_id, libelle: nom(z.nom, z.nom_ar), sous: nom(z.gouvernorat, z.gouvernorat_ar), lots: z.lots_disponibles }))
+    const gs = gouvernorats.map(([fr, ar]) => ({ fr, ar, r: rang(fr, ar) })).filter((x) => x.r >= 0)
+      .sort((a, b) => a.r - b.r).slice(0, 3).map((g) => ({ type: 'gouv' as const, fr: g.fr, libelle: nom(g.fr, g.ar) }))
+    return [...zs, ...gs]
+  }, [filtres.texte, zones, gouvernorats, nom])
+  const choisir = (s: Sugg) => {
+    setSuggOuvertes(false); setActif(-1)
+    if (s.type === 'zone') onZone(s.id)
+    else maj({ gouvernorat: s.fr, texte: '' })
+  }
+  const clavier = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!suggestions.length) return
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSuggOuvertes(true); setActif((a) => (a + 1) % suggestions.length) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActif((a) => (a <= 0 ? suggestions.length - 1 : a - 1)) }
+    else if (e.key === 'Enter' && suggOuvertes && actif >= 0) { e.preventDefault(); choisir(suggestions[actif]) }
+    else if (e.key === 'Escape') { setSuggOuvertes(false); setActif(-1) }
+  }
   const actifs = filtres.surface != null || filtres.prixMax != null || filtres.dr || filtres.cahier
 
   return (
@@ -89,8 +125,35 @@ export function Recherche({ zones, resultats, chargement, filtres, setFiltres, o
         <label className="relative block">
           <span className="sr-only">{t.recherche}</span>
           <Search size={17} className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-doux" aria-hidden />
-          <input type="search" value={filtres.texte} onChange={(e) => maj({ texte: e.target.value })} placeholder={t.recherche}
+          <input type="search" value={filtres.texte} placeholder={t.recherche} autoComplete="off"
+            onChange={(e) => { maj({ texte: e.target.value }); setSuggOuvertes(true); setActif(-1) }}
+            onFocus={() => setSuggOuvertes(true)} onBlur={() => setTimeout(() => setSuggOuvertes(false), 120)} onKeyDown={clavier}
+            role="combobox" aria-expanded={suggOuvertes && suggestions.length > 0} aria-controls={idListe} aria-autocomplete="list"
+            aria-activedescendant={actif >= 0 ? `${idListe}-${actif}` : undefined}
             className="h-11 w-full rounded-xl border border-trait bg-fond/60 ps-10 pe-3 outline-none transition focus:border-lien focus:bg-white focus:ring-2 focus:ring-lien/20" />
+          {suggOuvertes && suggestions.length > 0 && (
+            <ul id={idListe} role="listbox" aria-label={t.suggestions}
+              className="defile absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-y-auto rounded-xl border border-trait bg-white py-1 shadow-flotte">
+              {suggestions.map((s, i) => (
+                <li key={s.type === 'zone' ? `z${s.id}` : `g${s.fr}`} id={`${idListe}-${i}`} role="option" aria-selected={i === actif}
+                  onMouseDown={(e) => { e.preventDefault(); choisir(s) }} onMouseEnter={() => setActif(i)}
+                  className={clsx('flex cursor-pointer items-center gap-3 px-3 py-2', i === actif && 'bg-fond')}>
+                  <span className={clsx('grid size-8 shrink-0 place-items-center rounded-lg', s.type === 'zone' ? 'bg-sarcelle/10 text-sarcelle' : 'bg-marine/10 text-marine')}>
+                    {s.type === 'zone' ? <MapPin size={16} aria-hidden /> : <Landmark size={16} aria-hidden />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-encre">{s.libelle}</span>
+                    <span className="block truncate text-xs text-doux">{s.type === 'zone' ? `${t.motZone} · ${s.sous}` : t.motGouvernorat}</span>
+                  </span>
+                  {s.type === 'zone' && (
+                    <span className={clsx('shrink-0 rounded-lg px-2 py-0.5 text-xs font-semibold', s.lots > 0 ? 'bg-vert/10 text-vert-texte' : 'bg-brume text-doux')}>
+                      {nombre(s.lots, langue)} {t.lotsDispoCourt}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </label>
         <label className="mt-2 block">
           <span className="sr-only">{t.gouvernorat}</span>

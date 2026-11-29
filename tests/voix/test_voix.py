@@ -13,6 +13,11 @@ def test_texte_a_lire():
     assert "2904 mètres carrés" in t and "32 dinars le mètre carré" in t      # unités dites en mots
 
 
+
+def test_tableau_lu_ligne_par_ligne():
+    t = synthese.texte_a_lire("| N° | Étape |" + chr(10) + "|---|---|" + chr(10) + "| 1 | Déposer la demande |", "fr")
+    assert "|" not in t and "---" not in t and "1, Déposer la demande." in t
+
 def test_dialecte_lu_en_arabe_et_signale():
     """BF8 : un dialecte sans voix adaptée est lu en arabe, en le signalant ; l'arabizi est d'abord converti."""
     wav, note = synthese.lire_avec_note("Fama 2 lots disponibles fi Sfax.", "tn")

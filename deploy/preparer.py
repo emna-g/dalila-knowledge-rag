@@ -11,7 +11,7 @@
 import shutil, subprocess, sys, time
 from dalila.config import DONNEES, GRAPHE, MODELES, db
 
-VOIX = ["fr_FR-siwis-medium", "en_US-ljspeech-medium", "de_DE-thorsten-medium", "tr_TR-dfki-medium",
+VOIX = ["fr_FR-siwis-medium", "en_US-ljspeech-medium", "de_DE-kerstin-medium", "tr_TR-dfki-medium",
         "ar_JO-kareem-medium"]
 
 

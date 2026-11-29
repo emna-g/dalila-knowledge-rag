@@ -45,8 +45,16 @@ class Lot(BaseModel):
 
 class Ailleurs(BaseModel):
     gouvernorat: str
+    zone: str | None = Field(None, description="la zone proposée (si le visiteur avait demandé une zone)")
+    zone_id: str | None = None
     km: float = Field(description="distance à vol d'oiseau depuis le lieu demandé (zone la plus proche)")
     nombre: int = Field(description="lots disponibles qui répondent aux mêmes critères")
+
+
+class ZoneTrouvee(BaseModel):
+    zone_id: str
+    zone: str
+    nombre: int = Field(description="lots disponibles de cette zone qui répondent aux critères")
 
 
 class ResultatLots(BaseModel):
@@ -61,6 +69,9 @@ class ResultatLots(BaseModel):
                                      "les plus proches qui en ont, avec les mêmes critères (à proposer au visiteur)")
     a_preciser: list[str] = Field(default_factory=list, description="critères que le visiteur n'a pas donnés (surface, "
                                   "budget) : lui demander, après les résultats, pour affiner (conversation suivie)")
+    zones_trouvees: list[ZoneTrouvee] = Field(default_factory=list, description="zones des lots trouvés (tous, pas "
+                                              "seulement ceux listés), la plus fournie d'abord")
+    etendue: dict = Field(default_factory=dict, description="surfaces et prix totaux extrêmes des lots trouvés (tous)")
     filtres: dict
     sources: list[Source]
 
@@ -113,6 +124,27 @@ def _km(a, b):
     return 6371 * 2 * asin(sqrt(sin((la2 - la1) / 2) ** 2 + cos(la1) * cos(la2) * sin((lo2 - lo1) / 2) ** 2))
 
 
+def zones_proches_avec_lots(zones_demandees, e=None, n=3):
+    """Zones les plus proches (à vol d'oiseau) des zones demandées, hors elles-mêmes, qui ont des lots disponibles
+    répondant aux mêmes critères (surface, prix, budget) : à proposer quand la zone demandée n'en a pas."""
+    e = e or EntreeLots()
+    toutes = {z["zone_id"]: z for z in q("SELECT zone_id, nom_fr, gouvernorat_fr, lat, lng FROM v_pub_zones")}
+    points = [(float(toutes[z]["lat"]), float(toutes[z]["lng"])) for z in zones_demandees
+              if z in toutes and toutes[z]["lat"] is not None and toutes[z]["lng"] is not None]
+    candidates = [z for z in _zones_retenues(e.model_copy(update={"zones": [], "gouvernorats": []}))
+                  if z not in zones_demandees and toutes.get(z, {}).get("lat") is not None]
+    if not points or not candidates:
+        return []
+    sql, p = _sql_filtres(e, candidates)
+    proches = []
+    for r in q("SELECT l.zone_id, COUNT(*) n" + sql + " GROUP BY l.zone_id", *p):
+        z = toutes[r["zone_id"]]
+        km = min(_km(pt, (float(z["lat"]), float(z["lng"]))) for pt in points)
+        proches.append(Ailleurs(gouvernorat=z["gouvernorat_fr"], zone=z["nom_fr"], zone_id=z["zone_id"], km=round(km),
+                                nombre=int(r["n"])))
+    return sorted(proches, key=lambda a: a.km)[:n]
+
+
 def _ailleurs(e, zones_demandees, n=3):
     """Aucun lot dans le lieu demandé : les gouvernorats les plus proches (zone la plus proche, à vol d'oiseau) qui en
     ont avec les mêmes critères (surface, prix, budget, régime, proximité)."""
@@ -155,9 +187,12 @@ def chercher_lots(e: EntreeLots) -> ResultatLots:
     zones = _zones_retenues(e)
     if not zones:
         return ResultatLots(nombre_total=0, lots=[], zones_prix_non_publie=[], filtres=filtres, lieu_retenu=retenu,
-                            ailleurs=_ailleurs(e, _zones_du_lieu(e)) if retenu else [], sources=[SOURCE_BASE])
+                            ailleurs=(zones_proches_avec_lots(e.zones, e) if retenu and retenu.startswith("zone ")
+                                      else _ailleurs(e, _zones_du_lieu(e)) if retenu else []), sources=[SOURCE_BASE])
     sql, p = _sql_filtres(e, zones)
-    par_zone = q(f"SELECT l.zone_id, MAX({PRIX} IS NULL) sans_prix, COUNT(*) n" + sql + " GROUP BY l.zone_id", *p)
+    par_zone = q(f"SELECT l.zone_id, MAX(l.zone_fr) zone, MAX({PRIX} IS NULL) sans_prix, COUNT(*) n, "
+                 f"MIN(l.surface_m2) smin, MAX(l.surface_m2) smax, MIN(l.surface_m2 * {PRIX}) tmin, "
+                 f"MAX(l.surface_m2 * {PRIX}) tmax" + sql + " GROUP BY l.zone_id", *p)
     prix = PRIX
     ordre = {"prix_total": f"{prix} IS NULL, l.surface_m2 * {prix}, l.surface_m2",
              "prix_m2": f"{prix} IS NULL, {prix}, l.surface_m2", "surface": "l.surface_m2"}[e.tri]
@@ -178,7 +213,15 @@ def chercher_lots(e: EntreeLots) -> ResultatLots:
     a_preciser = ([] if total == 0 else
                   (["surface"] if e.surface_min_m2 is None and e.surface_max_m2 is None else []) +
                   (["budget"] if e.budget_max_dt is None and e.prix_max_m2_dt is None else []))
+    def extreme(f, cle):
+        v = [r[cle] for r in par_zone if r[cle] is not None]
+        return nombre(f(v)) if v else None
+    etendue = {"surface_min_m2": extreme(min, "smin"), "surface_max_m2": extreme(max, "smax"),
+               "prix_total_min_dt": extreme(min, "tmin"), "prix_total_max_dt": extreme(max, "tmax")} if par_zone else {}
+    zt = sorted(par_zone, key=lambda r: -r["n"])
     return ResultatLots(nombre_total=total, lots=lots,
                         zones_prix_non_publie=[r["zone_id"] for r in par_zone if r["sans_prix"]],
-                        ailleurs=_ailleurs(e, zones) if total == 0 and retenu else [], a_preciser=a_preciser,
-                        filtres=filtres, lieu_retenu=retenu, sources=[SOURCE_BASE])
+                        ailleurs=(zones_proches_avec_lots(e.zones, e) if retenu.startswith("zone ") else _ailleurs(e, zones))
+                        if total == 0 and retenu else [], a_preciser=a_preciser,
+                        zones_trouvees=[ZoneTrouvee(zone_id=r["zone_id"], zone=r["zone"], nombre=int(r["n"])) for r in zt],
+                        etendue=etendue, filtres=filtres, lieu_retenu=retenu, sources=[SOURCE_BASE])

@@ -3,6 +3,39 @@
 Les choix en vigueur et leurs preuves (2026-11-26). Les décisions sur chaque donnée (prix, distance, lot…) sont dans
 [db/corrections/DESACCORDS.md](../db/corrections/DESACCORDS.md).
 
+## Voix de lecture : voix de femme et Libra-TTS essayé (2026-11-28)
+
+Dalila est une femme : voix de femme partout où c'est possible, mesurées (hauteur de la voix) et pas devinées au nom.
+- **Piper, gardé** : français siwis, anglais ljspeech, allemand **kerstin** (remplace thorsten, voix d'homme ; CC0) :
+  voix de femme. Arabe (kareem ; clartts, l'autre voix arabe, est aussi un homme) et turc (dfki, seule voix turque) :
+  Piper n'a pas de voix de femme. Moins de 2 s par réponse.
+- **Libra-TTS (Ekam/Libra-TTS, Apache 2.0), essayé, non retenu** : voix de femme en français, anglais, allemand et
+  arabe (pas le turc), mais sur ce processeur environ 4 s de calcul par seconde de parole (0,26x le temps réel ; 30 s par
+  réponse) : 17 appels successifs par trame de 1/12 s. 1 à 8 fils : aucun gain ; compressé en int8 (tout, ou le seul
+  prédicteur) : il ne s'arrête plus de parler (14,4 s au lieu de 5,1). Lecture phrase par phrase : premier son après 10 à
+  20 s, puis des silences (le calcul ne rattrape jamais la lecture). Gardé en option pour un serveur plus rapide
+  (DALILA_TTS=libra ; paquet épinglé : libra-tts, commit 2642632179db91866041ba1a90d0988705217a09, extra « onnx »).
+- **Non retenus** : ElevenLabs (service en ligne : le cahier des charges impose des modèles locaux), Kokoro-82M (ni
+  arabe, ni allemand, ni turc ; son français est la même voix siwis), MMS-TTS (licence non commerciale ; non essayé).
+- **Lecture seulement au clic** sur le haut-parleur, même quand la question a été posée à la voix.
+
+## Parcours guidé d'une recherche de lot (2026-11-28)
+
+Demande de l'AFI : une conversation suivie, où Dalila accompagne le visiteur pas à pas. `dalila/harnais/parcours.py` :
+après le lieu, une question à la fois, seulement si elle départage les lots trouvés : zone industrielle (plusieurs
+zones), surface et budget (tranches qui ont des lots), proximité (port, aéroport, autoroute, gare), activité du projet
+(écrite : le guide de projet donne l'organisme compétent et ce dont la zone doit disposer), puis les suites (fiche de la
+zone, étude de projet, demande d'acquisition). « Peu importe » / « passer » à chaque étape.
+- **Le harnais tient le parcours, pas le modèle** : chaque bouton porte un libellé fixe (6 langues, textes d'interface) ;
+  un clic donne une valeur connue, ajoutée à la recherche même si le modèle l'oublie ; un clic (ou l'activité) lance la
+  recherche directement, sans étape de modèle (plus rapide) ; une étape n'est jamais redemandée ; un nouveau lieu
+  recommence. Les questions sont écrites par le harnais, dans la langue de la dernière vraie phrase du visiteur (un clic,
+  un nom de zone ne disent rien de sa langue) ; le modèle relit la conversation sans ces lignes (il les recopiait).
+- **Chiffres du projet** (emplois, investissement, surface) passés au guide : gardés seulement si le visiteur les a écrits
+  ou choisis (vu : 50 emplois et 10 000 000 DT inventés par le modèle, répétés comme des faits).
+- Essayé de bout en bout dans l'agent réel : Sidi Bouzid (zone -> surface -> activité -> suites -> fiche), en français,
+  18 à 32 s par tour ; Kairouan en tunisien (arabizi). Test : `tests/traitement/test_outils.py`, test_parcours_guide.
+
 ## Conversation suivie et garde-fous ajoutés après les essais de bout en bout (2026-11-28)
 
 Essais dans le navigateur (Edge piloté par Playwright, et à la main par l'équipe). Corrigé dans le harnais et les outils,
@@ -17,6 +50,8 @@ sans nouvel ajustement du modèle et sans règle de langue écrite à la main :
   (surface, puis budget) ; une question qui donne déjà ses critères reçoit directement les lots.
 - **Aucun lot dans le lieu demandé** : les gouvernorats les plus proches qui en ont, avec les mêmes critères (distance à
   vol d'oiseau entre zones) ; ex. Tunis -> La Manouba (17 km), Zaghouan, Nabeul.
+  Une **zone** sans lot (recherche ou fiche) : les **zones** les plus proches qui en ont, même gouvernorat compris ;
+  ex. Ghezala -> Sejnane (27 km, 57 lots), Sidi Achour Borj El Amri, Bouarada II ; Jammel -> Ras El Morj Monastir (13 km).
 - **Démarche réduite au contact de l'AFI** : quand l'outil a les réponses de l'AFI, le modèle ne reçoit plus le contact
   mais les étapes, avec la consigne de les résumer ; filet : une relance si la réponse reste sans étapes.
 - **« hors sujet » contredit par le graphe** : vu « n7eb ma9sem » (je veux un lot). Si le graphe reconnaît le domaine de
@@ -317,7 +352,7 @@ n'appelle aucune API externe.
 | Texte vers voix (moteur) | Piper | MIT | — |
 | Voix française | fr_FR-siwis-medium | CC BY 4.0 (citer le jeu SIWIS) | 63 Mo |
 | Voix anglaise | en_US-ljspeech-medium | domaine public | 63 Mo |
-| Voix allemande | de_DE-thorsten-medium | CC0 | 63 Mo |
+| Voix allemande | de_DE-kerstin-medium (voix de femme ; avant : thorsten, voix d'homme) | CC0 | 61 Mo |
 | Voix turque | tr_TR-dfki-medium | CC BY-NC-SA 4.0 | 63 Mo |
 | Voix arabe | ar_JO-kareem-medium | non indiquée par son auteur | 63 Mo |
 | Graphe | Oxigraph | MIT / Apache 2.0 | — |

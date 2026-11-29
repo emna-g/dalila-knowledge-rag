@@ -201,7 +201,10 @@ export function Carte({ zones, zoneChoisie, lots, lotChoisi, citees, fond, survo
       m.on('mouseleave', 'lots-fond', () => { if (survol != null) m.setFeatureState({ source: 'lots', id: survol }, { survol: false }); survol = null })
       setPrete(true)
     })
-    return () => { m.remove(); carte.current = null }
+    // le panneau de gauche et Dalila changent de largeur : la carte se redessine à sa nouvelle taille
+    const taille = new ResizeObserver(() => m.resize())
+    taille.observe(boite.current)
+    return () => { taille.disconnect(); m.remove(); carte.current = null }
   }, [])
 
   /* ---------- noms des lieux dans la langue de l'interface ---------- */

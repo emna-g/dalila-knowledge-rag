@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  BadgePercent, ClipboardList, FileCheck2, FileSignature, MapPinned, Mic, Minus, RotateCcw, SendHorizontal, Square, ThumbsDown, ThumbsUp,
+  BadgePercent, ClipboardList, Maximize2, Minimize2, FileCheck2, FileSignature, MapPinned, Mic, Minus, RotateCcw, SendHorizontal, Square, ThumbsDown, ThumbsUp,
   Volume2, X, AlertTriangle,
 } from 'lucide-react'
 import clsx from 'clsx'
@@ -64,6 +64,7 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
   const [note, setNote] = useState<{ texte: string; erreur?: boolean } | null>(null)
   const [service, setService] = useState<'pret' | 'prepare' | 'absent' | null>(null)
   const [consentement, setConsentement] = useState(false)
+  const [pleinEcran, setPleinEcran] = useState(false)
   const [lecture, setLecture] = useState<number | null>(null)
   const session = useRef<string>(crypto.randomUUID?.() ?? String(Date.now()))
   const fil = useRef<HTMLDivElement>(null)
@@ -150,8 +151,9 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
     setMessages((ms) => [...ms, msg])
     setOccupe(false); setEtat('repos')
     if (a.zones.length) onCiter([...new Set(a.zones.map((z) => z.id))])
-    if (parVoix) lire(msg)
-  }, [occupe, lang, messages, contexte, t.dlDelai, t.dlHorsService, onCiter, lire])
+    // pas de lecture automatique (décision de l'équipe, 2026-11-28) : la réponse est lue seulement si le visiteur
+    // clique sur le haut-parleur, même quand la question a été posée à la voix
+  }, [occupe, lang, messages, contexte, t.dlDelai, t.dlHorsService, onCiter])
 
   /* questions venues de la carte */
   const derniere = useRef(0)
@@ -207,7 +209,10 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
     if (occupe) return
     setNote(null); setOccupe(true); setEtat('recherche')
     try {
-      const r = await api.etude(session.current, [...messages].reverse().find((m) => m.reponse?.langue)?.reponse?.langue ?? lang)
+      // la langue de la conversation ; le tunisien avec son écriture (l'étude existe en arabizi et en lettres arabes)
+      const der = [...messages].reverse().find((m) => m.reponse?.langue)?.reponse
+      const langEtude = der?.langue === 'tn' ? (der.ecriture === 'latin' ? 'tn_latin' : 'tn_arabe') : der?.langue ?? lang
+      const r = await api.etude(session.current, langEtude)
       if (r.session_id) session.current = r.session_id
       setMessages((ms) => [...ms, { id: suivant++, role: 'dalila', texte: r.message, lang, reponse: r, analyse: analyser(r.message) }])
     } catch { setNote({ texte: t.dlHorsService, erreur: true }) }
@@ -222,9 +227,10 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
       {ouvert && (
         <motion.aside initial={{ x: rtl ? -40 : 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: rtl ? -40 : 40, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-          className="fixed inset-0 z-40 flex flex-col bg-white lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-[440px] lg:shrink-0 lg:border-s lg:border-trait"
+          className={clsx('flex flex-col bg-white', pleinEcran ? 'fixed inset-0 z-50'
+            : 'fixed inset-0 z-40 lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-[440px] lg:shrink-0 lg:border-s lg:border-trait')}
           aria-label={t.dlNom} dir={rtl ? 'rtl' : 'ltr'} lang={lang}
-          onKeyDown={(e) => { if (e.key === 'Escape') onFermer() }}>
+          onKeyDown={(e) => { if (e.key === 'Escape') { if (pleinEcran) setPleinEcran(false); else onFermer() } }}>
 
           {/* en-tête */}
           <div className="relative z-20 flex items-center gap-3 border-b border-trait bg-gradient-to-r from-white to-fond px-4 py-3">
@@ -241,7 +247,12 @@ export function Dalila({ ouvert, onFermer, demande, contexte, onRetirerContexte,
                 <RotateCcw size={18} aria-hidden />
               </button>
             )}
-            <button type="button" onClick={onFermer} aria-label={t.dlReduire} title={t.dlReduire} className="grid size-10 place-items-center rounded-xl text-doux hover:bg-fond hover:text-marine">
+            <button type="button" onClick={() => setPleinEcran(!pleinEcran)} aria-label={pleinEcran ? t.quitterPleinEcran : t.pleinEcran}
+              title={pleinEcran ? t.quitterPleinEcran : t.pleinEcran}
+              className="hidden size-10 place-items-center rounded-xl text-doux hover:bg-fond hover:text-marine lg:grid">
+              {pleinEcran ? <Minimize2 size={18} aria-hidden /> : <Maximize2 size={18} aria-hidden />}
+            </button>
+            <button type="button" onClick={() => { setPleinEcran(false); onFermer() }} aria-label={t.dlReduire} title={t.dlReduire} className="grid size-10 place-items-center rounded-xl text-doux hover:bg-fond hover:text-marine">
               <span className="hidden lg:block"><Minus size={18} aria-hidden /></span><span className="lg:hidden"><X size={20} aria-hidden /></span>
             </button>
           </div>

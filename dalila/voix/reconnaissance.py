@@ -114,7 +114,9 @@ def transcrire(audio: bytes, lang=None, nom=None):
         segments, info = lancer(code if code in LANGUES_WHISPER else None)
         probas = dict(info.all_language_probs or [])
         nos = {l: probas.get(l, 0) for l in LANGUES_WHISPER}
-        premiere = max(nos, key=nos.get)
+        # langue imposée : Whisper ne rend aucune probabilité ; sa langue est alors celle qui compte (pas un maximum
+        # pris au hasard parmi des zéros, qui envoyait du français au modèle tunisien)
+        premiere = max(nos, key=nos.get) if any(nos.values()) else info.language
         arabe = code == "ar" or premiere == "ar" or (nos["ar"] >= PART_ARABE and nos[premiere] < SUR_DE_SOI)
         if arabe and nom is None and MODELE_ARABE != MODELE_STT:  # arabe, dialectes, tunisien mêlé de français
             segments, _ = modele(MODELE_ARABE).transcribe(echantillons, language="ar", **OPTIONS)

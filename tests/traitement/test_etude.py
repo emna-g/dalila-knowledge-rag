@@ -34,7 +34,9 @@ def test_entretien_et_pdf():
             assert r["fin"] and r["pdf"] and not etude.en_cours(s)
             p = etude.chemin_pdf(r["pdf"].split("/")[-1][:-4])
             assert p and p.read_bytes()[:5] == b"%PDF-"
-        assert etude.langue_etude("tn", "تحويل الأسماك") == "ar" and etude.langue_etude("tn", "n7eb usine") == "fr"
+        # tunisien : entretien dans son écriture (2026-11-28 ; avant : arabe standard ou français) ; le PDF en arabe standard
+        assert etude.langue_etude("tn", "تحويل الأسماك") == "tn_arabe" and etude.langue_etude("tn", "n7eb usine") == "tn_latin"
+        assert etude.langue_pdf("tn_latin") == "ar" and etude.langue_pdf("fr") == "fr"
         etude.commencer("test-etude-arret", "fr")
         assert etude.repondre("test-etude-arret", "Arrêter l'étude")["fin"] and not etude.en_cours("test-etude-arret")
         assert etude.chemin_pdf("../../.env") is None            # seul un jeton d'étude donne un fichier

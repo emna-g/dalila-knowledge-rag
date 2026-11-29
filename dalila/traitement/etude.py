@@ -117,13 +117,65 @@ AVERTISSEMENT = {"fr": "Chiffres tirés de la base de l'AFI et des textes cités
                  "tr": "Rakamlar AFI veritabanından ve alıntılanan metinlerden alınmıştır; AFI ile teyit edilmelidir (+216 71 124 260)."}
 DIALECTES = {"aeb", "tn"}
 
+# ---------------------------------------------------------------- tunisien (2026-11-28)
+# Entretien en tunisien, dans l'écriture du visiteur : arabizi (tn_latin) ou lettres arabes (tn_arabe). Le PDF reste en
+# arabe standard (document pour l'AFI). Textes écrits par Claude : à faire relire par un locuteur tunisien.
+TUNISIEN = {
+    "projet": ("Chnoua l'activité elli t7eb tebda feha? (methlan: ta7wil zit zitoun)",
+               "شنوّة النشاط اللي تحب تبدا فيه؟ (مثلا: تحويل زيت الزيتون)", None, None),
+    "produits": ("Chnouma les produits walla les services elli bech ta3mel-hom walla t9addem-hom?",
+                 "شنوّة المنتوجات ولا الخدمات اللي باش تصنعها ولا تقدّمها؟", None, None),
+    "lieu": ("Fi ama wileya walla jiha t7eb tetrakkez?", "في آما ولاية ولا جهة تحب تتركّز؟",
+             ["Mouch mouhem"], ["موش مهم"]),
+    "surface": ("9addech surface mta3 ardh testa7a9?", "قدّاش مساحة الأرض اللي تستحقها؟",
+                ["A9al men 1000 m²", "Bin 1000 w 3000 m²", "Bin 3000 w 10000 m²", "Akther men 10000 m²"],
+                ["أقل من 1000 م²", "بين 1000 و3000 م²", "بين 3000 و10000 م²", "أكثر من 10000 م²"]),
+    "investissement": ("9addech el kolfa mta3 l'investissement elli 7aseb-ha?", "قدّاش الكلفة متاع الاستثمار اللي حاسبها؟",
+                       ["A9al men malyoun dinar", "Bin 1 w 15 malyoun dinar", "15 malyoun dinar walla akther"],
+                       ["أقل من مليون دينار", "بين 1 و15 مليون دينار", "15 مليون دينار ولا أكثر"]),
+    "emplois": ("9addech men 5edma (emplois) bech ta3mel?", "قدّاش من خدمة (مواطن شغل) باش تعمل؟",
+                ["Men 1 l 10", "Men 11 l 50", "Men 51 l 200", "Akther men 200"],
+                ["من 1 لـ 10", "من 11 لـ 50", "من 51 لـ 200", "أكثر من 200"]),
+    "export": ("Bech tsadder el production mte3ek?", "باش تصدّر الإنتاج متاعك؟",
+               ["Ey, lkol", "Chwaya", "Le"], ["إيه، الكل", "شويّة", "لا"]),
+    "infrastructure": ("Lazmek tkoun 9rib men infrastructure?", "يلزمك تكون قريب من بنية تحتية؟",
+                       ["Port", "Aéroport", "Autoroute", "Gare", "7atta chay"],
+                       ["ميناء", "مطار", "أوتوروت", "محطة ترينو", "حتّى شي"]),
+    "besoins": ("3andek 7ajiet khassa fil ma, edhaw walla el gaz?", "عندك حاجيات خاصة في الماء، الضو ولا الغاز؟",
+                ["7atta chay khass"], ["حتّى شي خاص"]),
+    "calendrier": ("Wa9tech t7eb tebda?", "وقتاش تحب تبدا؟",
+                   ["9bal 6 chhour", "Bin 6 w 12 chhar", "Ba3d akther men 3am"],
+                   ["قبل 6 شهور", "بين 6 و12 شهر", "بعد أكثر من عام"]),
+}
+for _cle, _typ, _textes, _choix in QUESTIONS:
+    _lat, _ar, _blat, _bar = TUNISIEN[_cle]
+    _textes["tn_latin"], _textes["tn_arabe"] = _lat, _ar
+    if _choix:   # mêmes valeurs que le français, libellés tunisiens
+        _valeurs = [v for _, v in _choix["fr"]]
+        _choix["tn_latin"] = list(zip(_blat, _valeurs))
+        _choix["tn_arabe"] = list(zip(_bar, _valeurs))
+ARRET.update({"tn_latin": "Wa99ef l'étude", "tn_arabe": "وقّف الدراسة"})
+for _k, _lat, _ar in (("debut", "Bech nes2lek 10 as2la, ba3d n7adherlek l'étude mta3 projet mte3ek fi PDF.",
+                       "باش نسألك 10 أسئلة، وبعد نحضّرلك الدراسة متاع مشروعك في PDF."),
+                      ("fin", "L'étude mta3 projet mte3ek wajda.", "الدراسة متاع مشروعك واجدة."),
+                      ("arret", "L'étude t7abset. Tnajem tes2el 7aja okhra.", "الدراسة تحبست. تنجم تسأل حاجة أخرى."),
+                      ("titre", "L'étude mta3 projet", "دراسة المشروع")):
+    TEXTES[_k]["tn_latin"], TEXTES[_k]["tn_arabe"] = _lat, _ar
+
 
 def langue_etude(lang, texte=""):
-    """Langue des questions : fr, en, ar, de, tr ; un dialecte en lettres arabes reçoit l'arabe, en arabizi le français."""
+    """Langue des questions : fr, en, ar, de, tr ; le tunisien dans l'écriture du visiteur (tn_arabe, tn_latin)."""
     code = (lang or "fr").lower()
+    if code in ("tn_latin", "tn_arabe"):
+        return code
     if code in DIALECTES:
-        return "ar" if sum("؀" <= c <= "ۿ" for c in texte) > len(texte) / 3 else "fr"
+        return "tn_arabe" if sum("؀" <= c <= "ۿ" for c in texte) > len(texte) / 3 else "tn_latin"
     return code[:2] if code[:2] in TEXTES["fin"] else "fr"
+
+
+def langue_pdf(lang):
+    """Le PDF est un document pour l'AFI : en arabe standard pour un visiteur tunisien."""
+    return "ar" if (lang or "").startswith("tn") else (lang or "fr")
 
 
 # ---------------------------------------------------------------- état (agent_sessions)
@@ -230,6 +282,7 @@ def guide_du_projet(reponses):
 
 
 def produire_pdf(reponses, lang="fr"):
+    lang = langue_pdf(lang)
     from fpdf import FPDF
     g = guide_du_projet(reponses)
     DOSSIER.mkdir(parents=True, exist_ok=True)

@@ -13,6 +13,6 @@ Voix vers texte (le texte reconnu est affiché avant traitement) et texte vers v
 
 Installer les modèles (une fois, ~1 Go) :
 ```
-.venv\Scripts\python -m piper.download_voices --data-dir modeles/piper fr_FR-siwis-medium en_US-ljspeech-medium de_DE-thorsten-medium tr_TR-dfki-medium ar_JO-kareem-medium
+.venv\Scripts\python -m piper.download_voices --data-dir modeles/piper fr_FR-siwis-medium en_US-ljspeech-medium de_DE-kerstin-medium tr_TR-dfki-medium ar_JO-kareem-medium
 ```
 Whisper `small` est téléchargé au premier appel dans `modeles/whisper/`.
