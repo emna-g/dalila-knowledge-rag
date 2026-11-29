@@ -11,7 +11,10 @@ Après au moins SESSIONS_MIN conversations distinctes, toujours vers la même ac
 devient un libellé de plus de cette activité : la question est comprise même sans la reformulation de l'agent.
 
 1. Collecter : dans les tours journalisés (anonymisés), les appels à conseiller : le message du visiteur et l'activité
-   que la reformulation de l'agent a trouvée (proximité d'au moins PROXIMITE_MIN).
+   que la reformulation de l'agent a trouvée (proximité d'au moins PROXIMITE_MIN). Seuls les mots qui peuvent nommer une
+   activité comptent : pas un nom de lieu (« nabeul », « sfax »), pas un mot que le lexique tunisien attesté range
+   ailleurs que dans les secteurs (« 3andi » : avoir, « nlawej » : chercher, « projet », « ma9sem » : terrain). Sinon
+   deux conversations « 3andi projet sardine fi Sfax » apprendraient « sfax » -> poisson.
 2. Proposer : un mot du visiteur (pas un nombre ; l'arabizi garde ses chiffres-lettres) vu dans SESSIONS_MIN conversations distinctes,
    avec la même activité dans au moins PART_MIN des cas, et qui seul n'y mène pas aujourd'hui.
 3. Vérifier : mot anonyme et sans chiffre ; activité existante ; pas déjà le libellé d'une autre activité ; une fois
@@ -21,6 +24,7 @@ devient un libellé de plus de cette activité : la question est comprise même 
 """
 import argparse, json, re, subprocess, sys
 from collections import defaultdict
+from functools import lru_cache
 from dalila.config import RACINE
 from dalila.apprentissage.lieux_appris import _ecrire, _lire_rw, _decider
 from dalila.harnais.garde_fous import anonymiser
@@ -46,6 +50,27 @@ def _mots(texte):
     return {m for m in re.findall(r"\w+", (texte or "").lower()) if mot_admis(m)}
 
 
+@lru_cache(maxsize=1)
+def _lexique():
+    from dalila.langue.lexique.outils.normaliser import NormaliseurTunisien
+    return NormaliseurTunisien()
+
+
+@lru_cache(maxsize=4096)
+def peut_nommer_une_activite(mot):
+    """Faux pour un nom de lieu, ou pour un mot que le lexique tunisien attesté connaît, mais pas comme secteur
+    (intention, question, politesse, projet, terrain, prix, démarche…). Un mot inconnu du lexique reste possible : c'est
+    justement ce qu'il y a à apprendre."""
+    from dalila.apprentissage.lieux_appris import _lieu
+    if _lieu(mot):
+        return False
+    from dalila.langue.lexique.outils.normaliser import tokens
+    n = _lexique()
+    trouves, _ = n._chercher(tokens(mot))
+    categories = {n.concepts[c]["categorie"] for _, ids in trouves for c in ids}
+    return not categories or "secteur" in categories
+
+
 def collecter():
     tours = _lire_rw("SELECT session_id, texte_anonymise, outils FROM agent_turns WHERE session_id IS NOT NULL "
                      "AND outils LIKE '%%conseiller%%'")
@@ -59,7 +84,8 @@ def collecter():
             if sim < PROXIMITE_MIN:
                 continue
             for m in _mots(t["texte_anonymise"]) - _mots(secteur):   # les mots du visiteur, pas ceux de l'agent
-                preuves[m][(n, lib)].add(t["session_id"])
+                if peut_nommer_une_activite(m):
+                    preuves[m][(n, lib)].add(t["session_id"])
     return preuves
 
 
@@ -88,6 +114,7 @@ def verifier_et_publier(cid, payload, tests=True):
     noeuds, libelles, _, _ = _index_activites()
     controles = {"anonyme_et_pas_un_nombre": anonymiser(terme) == terme and mot_admis(terme),
                  "concept_existe": n in noeuds,
+                 "peut_nommer_une_activite": peut_nommer_une_activite(terme),
                  "pas_libelle_d_un_autre": all(l.lower() != terme.lower() for x, l in zip(noeuds, libelles) if x != n)}
     if not all(controles.values()):
         return _decider(cid, None, controles, "rejete")

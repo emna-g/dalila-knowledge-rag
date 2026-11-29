@@ -47,10 +47,14 @@ def test_apprendre_puis_annuler():
         _tour("c", "sardine, n7eb usine", POISSON)
         _tour("d", "n7eb na3mel ma3mel plastique", "fabrication d'emballages en plastique")
         _tour("e", "3andi projet plastique", "fabrication d'emballages en plastique")
+        _tour("f", "nlawej 3la ma9sem fi Nabeul l sardine", POISSON)   # lieu et mots courants, toujours avec le poisson
+        _tour("g", "3andi projet 7out fi Nabeul", POISSON)
         res = {p["terme"]: (d, c) for p, d, c in S.cycle(tests=False)}
         assert res["7out"][0] == "publie" and res["sardine"][0] == "publie", res
         for commun in ("n7eb", "na3mel", "ma3mel", "3andi", "projet"):  # vus avec plusieurs activités : jamais appris
             assert commun not in res or res[commun][0] != "publie", (commun, res.get(commun))
+        for jamais in ("nabeul", "nlawej", "ma9sem"):   # lieu, mots du lexique hors secteurs : même toujours avec le poisson
+            assert jamais not in res, (jamais, res.get(jamais))
         assert S._activite("7out")[0] == poisson and S._activite("sardine")[0] == poisson   # bien compris après
         assert not S.cycle(tests=False)                              # rien n'est reproposé
         sid = _root("SELECT id FROM agent_appris_synonymes WHERE terme = '7out'")[0]["id"]

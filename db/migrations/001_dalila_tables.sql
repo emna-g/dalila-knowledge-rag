@@ -85,9 +85,9 @@ REPLACE INTO dalila_commodites VALUES (1, 'distance', 'aeroport', 'km'), (2, 'di
   (11, 'equipement', 'telephone', 'paires');
 
 -- Cahiers des charges (db/reference/cahiers.csv) : zone, année, lien du PDF officiel, remarque. Leur texte est dans
--- dalila_passages.
-DROP TABLE IF EXISTS dalila_cahiers;
-CREATE TABLE dalila_cahiers (
+-- dalila_passages. Jamais supprimée ici : migrer est relancé à chaque démarrage, et charger la remplit (sinon le filtre
+-- « Cahier des charges en ligne » de la carte ne trouve plus aucune zone).
+CREATE TABLE IF NOT EXISTS dalila_cahiers (
   id INT AUTO_INCREMENT PRIMARY KEY, zone_id VARCHAR(20), zone VARCHAR(150), annee VARCHAR(10),
   lecture VARCHAR(10), lien_pdf VARCHAR(500), remarque TEXT, KEY (zone_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

@@ -36,7 +36,7 @@ lecture chaque semaine ──> empreinte identique ─────────�
 | `decoupage.py` | Découpe un texte en passages comme la fusion (~1 400 caractères, pages, articles). |
 | `appliquer.py` | Remplace dans le corpus les passages des sources validées, puis charger, vectoriser, construire_abox, tests ; retour arrière si échec ; sauvegarde du corpus et journal. |
 | `base.py` | Recopie l'état dans `agent_source_status`. |
-| `hebdo.py` | Les trois en une commande (à planifier) : relire, recopier l'état, appliquer ce qui est validé. |
+| `hebdo.py` | Tout en une commande (à planifier) : relire, recopier l'état, appliquer ce qui est validé, puis un cycle d'apprentissage contrôlé (noms de lieux, synonymes ; résultat dans le rapport). |
 | `scripts/rafraichir_sources.bat` | Lancement planifié sous Windows (la commande `schtasks` est dans le fichier ; cron pour Linux aussi). |
 
 Hors git (comme les données) : `donnees/sources/etat.json`, `textes/` (version lue et version validée de chaque source),

@@ -9,24 +9,45 @@ disponibilité, une surface ou une condition venus d'un visiteur (BNF18) : un no
 
 1. Collecter : dans les tours journalisés (agent_turns, déjà anonymisés), les noms de lieu que l'agent n'a pas trouvés,
    avec le lieu finalement retenu : dans le même tour (trouvé dans le message du visiteur) ou au tour suivant de la même
-   conversation (le visiteur s'est corrigé).
+   conversation (le visiteur s'est corrigé). Seulement si le nom RESSEMBLE au lieu retenu (même nom mal écrit :
+   « Qassrin » / Kasserine) : un visiteur qui change de lieu en cours de conversation (« asphyxie » puis Tunis,
+   « Qassrin » puis Sousse) n'est pas une correction, et ne compte pas.
 2. Proposer : un nom vu dans au moins SESSIONS_MIN conversations distinctes, toujours pour le même lieu
    (agent_learning_candidates, avec les conversations qui le prouvent).
-3. Vérifier (BF19) : nom anonyme et sans chiffre ; lieu existant ; nom pas déjà pris par un autre lieu ; une fois actif,
+3. Vérifier (BF19) : nom anonyme et sans chiffre ; lieu existant ; nom qui ressemble au lieu ; nom pas déjà pris par un autre lieu ; une fois actif,
    il désigne ce lieu et rien d'autre ; tous les noms officiels se résolvent comme avant ; tests des outils réussis.
 4. Publier ou rejeter : table agent_appris_lieux (actif ou non) ; chaque décision dans agent_learning_journal, avec ses
    contrôles. Annuler : le nom est désactivé, le journal garde la trace (date, auteur).
 """
-import argparse, json, re, subprocess, sys
+import argparse, difflib, json, re, subprocess, sys
 from collections import defaultdict
 from dalila.config import RACINE, db
 from dalila.harnais.garde_fous import masquer
 from dalila.traitement.base import q
-from dalila.traitement.lieux import EntreeLieu, _norm, resoudre_lieu
+from dalila.traitement.lieux import EntreeLieu, _candidats, _norm, _ressemblance, resoudre_lieu
 
 SESSIONS_MIN = 2     # BNF18 : jamais appris d'une seule conversation
 PART_MIN = 0.8       # part des preuves qui désignent le même lieu
 OUTILS_LIEU = {"chercher_lots": "lieu", "lister_zones": "lieu", "fiche_zone": "zone_id"}
+RESSEMBLANCE_MIN = 0.6   # lettres du nom (même écriture) : « Qassrin » / « Kasserine » 0,75 ; « Tunis » / « Sfax » 0
+SQUELETTE_MIN = 0.75     # consonnes en lettres latines : « Qassrin » / « Kasserine » k-s-r-n des deux côtés
+
+
+def ressemble(alias, typ, ident):
+    """Le nom écrit par le visiteur est-il une autre écriture d'un des noms de ce lieu (français, arabe, anciens noms) ?
+    Lettres comparées dans la même écriture, ou squelette de consonnes (fautes de frappe, son mal entendu au micro)."""
+    from dalila.harnais.agent import _squelette
+    noms = next((n for t, i, _, _, n in _candidats() if t == typ and str(i) == str(ident)), [])
+    a, ka = _norm(alias), _squelette(alias)
+    for nom in filter(None, noms):
+        if _ressemblance(a, nom) >= RESSEMBLANCE_MIN:
+            return True
+        mots, k = _norm(nom).split(), len(a.split())
+        for i in range(max(1, len(mots) - k + 1)):  # une partie du nom complet (« Borj Amri » / « Sidi Achour Borj El Amri »)
+            kn = _squelette(" ".join(mots[i:i + k]))
+            if len(ka) >= 2 and len(kn) >= 2 and difflib.SequenceMatcher(None, ka, kn).ratio() >= SQUELETTE_MIN:
+                return True
+    return False
 
 
 def _ecrire(sql, *p):
@@ -83,8 +104,8 @@ def collecter():
             if _lieu(demande):
                 continue  # nom déjà compris : rien à apprendre
             cible = retenu or next((r for j, d, r in appels[k + 1:] if j > i and r), None)  # même tour, sinon correction
-            if not cible:
-                continue
+            if not cible or not ressemble(demande, cible[0], cible[1]):
+                continue  # pas de lieu retenu, ou un AUTRE lieu (changement d'avis, pas une correction)
             cle = (_norm(demande), *cible)
             e = preuves.setdefault(cle, {"alias": str(demande).strip(), "sessions": set()})
             e["sessions"].add(session)
@@ -131,6 +152,7 @@ def verifier_et_publier(cid, payload, tests=True):
     existe = q("SELECT 1 FROM v_pub_zones WHERE zone_id = %s", ident) if typ == "zone" else \
         q("SELECT 1 FROM dalila_gouvernorats WHERE code = %s", ident)
     controles["lieu_existe"] = bool(existe)
+    controles["ressemble_au_lieu"] = bool(existe) and ressemble(alias, typ, ident)
     avant = _lieu(alias)
     controles["nom_libre"] = avant is None  # ni compris déjà, ni pris par un autre lieu
     if not all(controles.values()):

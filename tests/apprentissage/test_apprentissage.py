@@ -44,9 +44,14 @@ def test_boucle():
         _tour("c", "Bizerrtta", "Bizerte")                        # une seule conversation : pas assez (BNF18)
         _tour("d", "Gabzx 450", "Gabès")
         _tour("e", "Gabzx 450", "Gabès")                          # un chiffre : jamais appris
+        _tour("f", "Qassrinn", "Sousse")                          # un autre lieu ensuite : pas une correction
+        _tour("g", "Asphyxxie", "Tunis")
+        _tour("h", "Asphyxxie", "Tunis")                          # deux fois, mais ne ressemble pas à Tunis
         resultats = {p["alias"]: (d, c) for p, d, c in A.cycle(tests=False)}
-        assert resultats["Qassrinn"][0] == "publie", resultats
+        assert resultats["Qassrinn"][0] == "publie", resultats   # « Sousse » n'a pas dilué la preuve
+        assert resultats["Qassrinn"][1]["ressemble_au_lieu"]
         assert "Bizerrtta" not in resultats
+        assert "Asphyxxie" not in resultats, resultats
         assert resultats["Gabzx 450"][0] == "rejete" and not resultats["Gabzx 450"][1]["anonyme_sans_chiffre"]
         assert A._lieu("Qassrinn")[:1] == ("gouvernorat",) and A._lieu("Qassrinn")[2] == "Kasserine"  # appris
         assert not A.cycle(tests=False)                           # rien de nouveau : rien n'est reproposé
