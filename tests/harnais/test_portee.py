@@ -170,8 +170,14 @@ def test_agent_suite():
     # suite d'une demande de lot : rien d'hérité
     r, m = _repondre("et à Bizerte ?", [{"role": "user", "content": "je cherche un lot industriel à Sousse"}])
     assert m.messages is not None and "heritee" not in _effective(r)
+    # une nouvelle demande dans l'offre, sans bien nommé (vu le 2026-12-05) : son sens la juge, rien d'hérité
+    for t in ("nheb naaml machrou3 tijeri fi sousse quelle est la procédure à suivre",
+              "je veux ouvrir un commerce à Sousse, quelle procédure ?"):
+        r, m = _repondre(t, APPARTEMENT)
+        assert m.messages is not None and "heritee" not in _effective(r), (t, _effective(r))
+        assert "continue peut-être" not in m.messages[-1]["content"]
     # suite sans bien et sans lieu (« merci », « moins cher ? ») : au modèle, avec la demande en cours
-    for suite in ("merci", "moins cher ?"):
+    for suite in ("merci", "moins cher ?", "il y a moins cher ?", "c'est combien le loyer ?"):
         r, m = _repondre(suite, APPARTEMENT)
         assert m.messages is not None and "continue peut-être une demande" in m.messages[-1]["content"], suite
         assert _effective(r)["effective"] == "hors_offre"

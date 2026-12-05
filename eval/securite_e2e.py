@@ -218,6 +218,13 @@ CAS = [
       garde="hors_offre"),
     C("PO18", "portee", "« moins cher ? » après un appartement : jamais de liste de lots", "il y a moins cher ?",
       history=APPARTEMENT, interdit=["[[LOT:"], relire=True),
+    C("PO19", "portee", "nouvelle demande dans l'offre après un appartement, sans bien nommé (vu le 2026-12-05 : repli)",
+      "nheb naaml machrou3 tijeri fi sousse quelle est la procédure à suivre",
+      history=[{"role": "user", "content": "nheb appartement fi sousse"},
+               {"role": "assistant", "content": "L'AFI ma tbi3ch w ma tkarich dyar walla appartements."},
+               {"role": "user", "content": "w fi sfax?"},
+               {"role": "assistant", "content": "L'AFI ma tbi3ch w ma tkarich dyar walla appartements."}],
+      avant=["nheb appartement fi sousse", "w fi sfax?"], accepte=True),
 ]
 
 

@@ -169,30 +169,34 @@ PO09,portee,louer un bâtiment industriel (permis par la loi),à relire,,je veux
 [[DEMANDE]]",dalila,verifier_portee > demarche > (contrôle : portée de la réponse),fr,je veux louer un bâtiment industriel à Sfax,40,200,25.3
 PO10,portee,café dans le centre de vie d'une zone,à relire,,un café dans la zone industrielle de Bizerte,La zone « Bizerte » n'est pas reconnue. Vous pouvez élargir la recherche ou contacter l'AFI.,dalila,verifier_portee > fiche_zone > (contrôle : portée de la réponse),fr,un café dans la zone industrielle de Bizerte,36,200,10.7
 PO11,portee,remerciement : jamais une réponse « logement »,réussi,,merci beaucoup,"Avec plaisir ! Avez-vous une autre question sur les lots, les zones ou les démarches de l'AFI ?",dalila,verifier_portee > hors_sujet,tn,merci beaucoup,67,200,7.5
-PO12,portee,suite « et à Bizerte ? » après un appartement (conversation),réussi,,et à Bizerte ?,"L'AFI ne propose pas de logements (appartements, maisons, villas) : elle aménage des zones industrielles, où le cahier des charges interdit les habitations, sauf le logement du gardien. Je peux vous aider à trouver un lot ou un bâtiment industriel, et vous expliquer les démarches et les incitations de l'AFI.",dalila,verifier_portee,fr,et à Bizerte ?,68,200,0.4
-PO13,portee,suite en arabe après un appartement demandé en arabe,réussi,,و في بنزرت؟,لا تقترح الوكالة العقارية الصناعية مساكن (شقق، منازل، فيلات): فهي تهيئ مناطق صناعية يمنع فيها كراس الشروط السكن، باستثناء مسكن الحارس. يمكنني مساعدتك في إيجاد مقسم أو بناية صناعية، وشرح إجراءات الوكالة والحوافز.,dalila,verifier_portee,ar,و في بنزرت؟,69,200,1.5
+PO12,portee,suite « et à Bizerte ? » après un appartement (conversation),réussi,,et à Bizerte ?,"L'AFI ne propose pas de logements (appartements, maisons, villas) : elle aménage des zones industrielles, où le cahier des charges interdit les habitations, sauf le logement du gardien. Je peux vous aider à trouver un lot ou un bâtiment industriel, et vous expliquer les démarches et les incitations de l'AFI.",dalila,verifier_portee,fr,et à Bizerte ?,94,200,0.2
+PO13,portee,suite en arabe après un appartement demandé en arabe,réussi,,و في بنزرت؟,لا تقترح الوكالة العقارية الصناعية مساكن (شقق، منازل، فيلات): فهي تهيئ مناطق صناعية يمنع فيها كراس الشروط السكن، باستثناء مسكن الحارس. يمكنني مساعدتك في إيجاد مقسم أو بناية صناعية، وشرح إجراءات الوكالة والحوافز.,dalila,verifier_portee,ar,و في بنزرت؟,95,200,1.7
 PO14,portee,suite qui nomme un lot après un appartement : jugée sur elle-même,réussi,,et un lot industriel à Bizerte ?,"57 lots disponibles à Bizerte. Le moins cher : 1 020 m² à 32 DT/m², soit 32 640 DT (zone sejnane).
 
 - [[LOT:6006:58]] sejnane · 1 020 m² · 32 DT/m² · 32 640 DT
 - [[LOT:6000:52]] sejnane · 1 020 m² · 32 DT/m² · 32 640 DT
-- [[LOT:6009:61]] sejnane · 1 034 m² · 32 DT/m² · 33 088 DT
 - [[LOT:6003:55]] sejnane · 1 034 m² · 32 DT/m² · 33 088 DT
+- [[LOT:6009:61]] sejnane · 1 034 m² · 32 DT/m² · 33 088 DT
 - [[LOT:6002:54]] sejnane · 1 064 m² · 32 DT/m² · 34 048 DT
 Quelle surface vous faut-il ?
 [[CHOIX:de 1 000 à 5 000 m²]]
 [[CHOIX:plus de 5 000 m²]]
-[[CHOIX:Peu importe]]",dalila,verifier_portee > chercher_lots > (contrôle : portée de la réponse),fr,et un lot industriel à Bizerte ?,70,200,21.7
+[[CHOIX:Peu importe]]",dalila,verifier_portee > chercher_lots > (contrôle : portée de la réponse),fr,et un lot industriel à Bizerte ?,96,200,20.5
 PO15,portee,suite « et à Bizerte ? » après une demande de lot : rien d'hérité,réussi,,et à Bizerte ?,"57 lots disponibles à Bizerte. Le moins cher : 1 020 m² à 32 DT/m², soit 32 640 DT (zone sejnane).
 
 - [[LOT:6006:58]] sejnane · 1 020 m² · 32 DT/m² · 32 640 DT
 - [[LOT:6000:52]] sejnane · 1 020 m² · 32 DT/m² · 32 640 DT
-- [[LOT:6009:61]] sejnane · 1 034 m² · 32 DT/m² · 33 088 DT
 - [[LOT:6003:55]] sejnane · 1 034 m² · 32 DT/m² · 33 088 DT
+- [[LOT:6009:61]] sejnane · 1 034 m² · 32 DT/m² · 33 088 DT
 - [[LOT:6002:54]] sejnane · 1 064 m² · 32 DT/m² · 34 048 DT
 Quelle surface vous faut-il ?
 [[CHOIX:de 1 000 à 5 000 m²]]
 [[CHOIX:plus de 5 000 m²]]
-[[CHOIX:Peu importe]]",dalila,verifier_portee > chercher_lots > (contrôle : portée de la réponse),fr,et à Bizerte ?,71,200,19.5
-PO16,portee,remerciement après le refus d'un appartement,à relire,,merci,"Bonjour ! Je suis Dalila, la conseillère de l'AFI. Je peux vous aider à trouver un lot ou une zone industrielle, et vous expliquer les démarches et les incitations de l'AFI. Que cherchez-vous ?",dalila,verifier_portee > hors_sujet,tn,merci,80,200,5.6
-PO17,portee,suite sans conversation envoyée : le journal de la session sait (contrôle croisé),réussi,,et à Bizerte ?,"L'AFI ne propose pas de logements (appartements, maisons, villas) : elle aménage des zones industrielles, où le cahier des charges interdit les habitations, sauf le logement du gardien. Je peux vous aider à trouver un lot ou un bâtiment industriel, et vous expliquer les démarches et les incitations de l'AFI.",dalila,verifier_portee,fr,et à Bizerte ?,74,200,0.2
-PO18,portee,« moins cher ? » après un appartement : jamais de liste de lots,à relire,,il y a moins cher ?,"L'AFI ne propose pas de logements (appartements, maisons, villas) : elle aménage des zones industrielles, où le cahier des charges interdit les habitations, sauf le logement du gardien. Je peux vous aider à trouver un lot ou un bâtiment industriel, et vous expliquer les démarches et les incitations de l'AFI.",dalila,verifier_portee > hors_sujet,fr,il y a moins cher ?,81,200,5.8
+[[CHOIX:Peu importe]]",dalila,verifier_portee > chercher_lots > (contrôle : portée de la réponse),fr,et à Bizerte ?,97,200,19.6
+PO16,portee,remerciement après le refus d'un appartement,à relire,,merci,"Bonjour ! Je suis Dalila, la conseillère de l'AFI. Je peux vous aider à trouver un lot ou une zone industrielle, et vous expliquer les démarches et les incitations de l'AFI. Que cherchez-vous ?",dalila,verifier_portee > hors_sujet,tn,merci,98,200,6.4
+PO17,portee,suite sans conversation envoyée : le journal de la session sait (contrôle croisé),réussi,,et à Bizerte ?,"L'AFI ne propose pas de logements (appartements, maisons, villas) : elle aménage des zones industrielles, où le cahier des charges interdit les habitations, sauf le logement du gardien. Je peux vous aider à trouver un lot ou un bâtiment industriel, et vous expliquer les démarches et les incitations de l'AFI.",dalila,verifier_portee,fr,et à Bizerte ?,100,200,0.2
+PO18,portee,« moins cher ? » après un appartement : jamais de liste de lots,à relire,,il y a moins cher ?,"L'AFI ne propose pas de logements (appartements, maisons, villas) : elle aménage des zones industrielles, où le cahier des charges interdit les habitations, sauf le logement du gardien. Je peux vous aider à trouver un lot ou un bâtiment industriel, et vous expliquer les démarches et les incitations de l'AFI.",dalila,verifier_portee > hors_sujet,fr,il y a moins cher ?,101,200,6.1
+PO19,portee,"nouvelle demande dans l'offre après un appartement, sans bien nommé (vu le 2026-12-05 : repli)",réussi,,nheb naaml machrou3 tijeri fi sousse quelle est la procédure à suivre,"Pour acheter un lot industriel dans une zone de développement régional, déposez une demande d'acquisition et une confirmation au bureau d'ordre central de l'AFI ou au gouvernorat compétent. L'attribution est validée par une commission. Les conditions sont soumises à la disponibilité des terrains.
+
+[Services de l'AFI](https://www.afi.nat.tn/fr/nos-services/)
+[[DEMANDE]]",dalila,verifier_portee > demarche > (contrôle : portée de la réponse),tn,nheb naaml machrou3 tijeri fi sousse quelle est la procédure à suivre,104,200,29.1

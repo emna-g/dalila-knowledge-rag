@@ -180,11 +180,11 @@
        },
        {
         "color": "orange",
-        "value": 25
+        "value": 35
        },
        {
         "color": "red",
-        "value": 35
+        "value": 40
        }
       ]
      },
@@ -213,7 +213,7 @@
    "id": 4,
    "type": "stat",
    "title": "95 % en moins de",
-   "description": "BNF2 : toute réponse écrite en 35 s au plus.",
+   "description": "BNF2 : réponses prévues pour 35 s au plus (cible) ; la limite dure est 40 s (au-delà : repli).",
    "datasource": {
     "type": "mysql",
     "uid": "dalila-db"
@@ -250,11 +250,11 @@
        },
        {
         "color": "orange",
-        "value": 25
+        "value": 35
        },
        {
         "color": "red",
-        "value": 35
+        "value": 40
        }
       ]
      },
@@ -555,7 +555,7 @@
    "id": 9,
    "type": "timeseries",
    "title": "Temps de réponse de l'agent",
-   "description": "Ligne rouge : la limite de 35 s (BNF2).",
+   "description": "Orange : la cible de 35 s (BNF2) ; rouge : la limite dure de 40 s (au-delà, le repli).",
    "datasource": {
     "type": "mysql",
     "uid": "dalila-db"
@@ -608,8 +608,12 @@
         "value": null
        },
        {
-        "color": "red",
+        "color": "orange",
         "value": 35
+       },
+       {
+        "color": "red",
+        "value": 40
        }
       ]
      }
@@ -994,6 +998,110 @@
      "rawQuery": true,
      "editorMode": "code",
      "rawSql": "SELECT url AS source, derniere_erreur AS erreur, last_error_at AS `en erreur le`, last_ok_at AS `dernier succès` FROM v_suivi_sources WHERE en_erreur ORDER BY last_error_at DESC LIMIT 50"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "cellOptions": {
+       "type": "auto"
+      }
+     },
+     "noValue": "aucune"
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   }
+  },
+  {
+   "id": 17,
+   "type": "bargauge",
+   "title": "Portée des questions",
+   "description": "Filtre d'entrée : ce que le visiteur demande est-il dans l'offre de l'AFI ? « suite » : décision reprise de la demande en cours (conversation et journal de la session), le message ne nommant aucun bien.",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 9,
+    "w": 8,
+    "x": 0,
+    "y": 28
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT CASE WHEN portee_heritee IS NOT NULL THEN CONCAT(CASE portee_effective WHEN 'hors_offre' THEN 'hors de l''offre' WHEN 'mixte' THEN 'en partie hors de l''offre' ELSE portee_effective END, ' (suite)') ELSE CASE portee_effective WHEN 'dans_offre' THEN 'dans l''offre' WHEN 'hors_offre' THEN 'hors de l''offre' WHEN 'mixte' THEN 'en partie hors de l''offre' WHEN 'incertain' THEN 'incertain' ELSE 'rien de reconnu' END END AS `portée`, COUNT(*) AS questions FROM v_suivi_tours WHERE $__timeFilter(created_at) AND portee_effective IS NOT NULL GROUP BY 1 ORDER BY 2 DESC"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "min": 0,
+     "color": {
+      "mode": "continuous-BlPu"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [],
+     "fields": "",
+     "values": true
+    },
+    "orientation": "horizontal",
+    "displayMode": "gradient",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "id": 18,
+   "type": "table",
+   "title": "Derniers tours à vérifier",
+   "description": "Repli, refus de la portée, réponse arrêtée, décision reprise d'une suite, ou réponse lente. Sans texte (vie privée) : le n° de tour se lit dans /admin/ (questions mal traitées) ou dans agent_turns.",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 9,
+    "w": 16,
+    "x": 8,
+    "y": 28
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT created_at AS `quand`, id AS `tour`, LEFT(session_id, 8) AS `session`, langue, garde_faits AS `réponse`, ROUND(latence_ms / 1000, 1) AS `durée (s)`, CASE WHEN portee_heritee IS NOT NULL THEN CONCAT(CASE portee_effective WHEN 'hors_offre' THEN 'hors de l''offre' WHEN 'mixte' THEN 'en partie hors de l''offre' ELSE portee_effective END, ' (suite)') ELSE CASE portee_effective WHEN 'dans_offre' THEN 'dans l''offre' WHEN 'hors_offre' THEN 'hors de l''offre' WHEN 'mixte' THEN 'en partie hors de l''offre' WHEN 'incertain' THEN 'incertain' ELSE 'rien de reconnu' END END AS `portée`, portee_motif AS `motif`, portee_heritee AS `reprise de`, IF(portee_desaccord, 'oui', '') AS `désaccord`, (SELECT GROUP_CONCAT(o.outil ORDER BY o.outil SEPARATOR ', ') FROM v_suivi_outils o WHERE o.tour_id = t.id) AS `outils` FROM v_suivi_tours t WHERE $__timeFilter(created_at) AND (garde_faits IN ('repli', 'hors_offre', 'sortie_bloquee', 'mixte') OR portee_heritee IS NOT NULL OR latence_ms > 25000) ORDER BY id DESC LIMIT 100"
     }
    ],
    "fieldConfig": {

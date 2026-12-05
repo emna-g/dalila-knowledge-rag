@@ -10,6 +10,10 @@ DS = {"type": "mysql", "uid": "dalila-db"}
 AGENT = "source IN ('dalila', 'repli') AND latence_ms > 0"    # réponses calculées par l'agent (pas l'étude guidée)
 LANGUE = ("CASE langue WHEN 'fr' THEN 'français' WHEN 'en' THEN 'anglais' WHEN 'ar' THEN 'arabe' WHEN 'tn' THEN "
           "'tunisien' WHEN 'de' THEN 'allemand' WHEN 'tr' THEN 'turc' ELSE COALESCE(langue, '?') END")
+PORTEE = ("CASE WHEN portee_heritee IS NOT NULL THEN CONCAT(CASE portee_effective WHEN 'hors_offre' THEN 'hors de "
+          "l''offre' WHEN 'mixte' THEN 'en partie hors de l''offre' ELSE portee_effective END, ' (suite)') ELSE CASE "
+          "portee_effective WHEN 'dans_offre' THEN 'dans l''offre' WHEN 'hors_offre' THEN 'hors de l''offre' WHEN "
+          "'mixte' THEN 'en partie hors de l''offre' WHEN 'incertain' THEN 'incertain' ELSE 'rien de reconnu' END END")
 _ids = iter(range(1, 100))
 
 
@@ -36,7 +40,7 @@ def courbe(titre, sql, x, y, w, h, unite="none", barres=False, empile=False, pal
                                           "lineWidth": 2, "pointSize": 4, "showPoints": "auto", "spanNulls": False,
                                           "stacking": {"mode": "normal" if empile else "none"}},
                 "color": {"mode": "palette-classic"}}
-    if paliers:  # ligne de seuil (35 s)
+    if paliers:  # lignes de seuil (cible 35 s, limite dure 40 s)
         defaults["thresholds"] = seuils(*paliers)
         defaults["custom"]["thresholdsStyle"] = {"mode": "line+area"}
     return {"id": next(_ids), "type": "timeseries", "title": titre, "description": description, "datasource": DS,
@@ -67,7 +71,8 @@ def centile(q, filtre="$__timeFilter(created_at)"):
 
 
 def panneaux():
-    vert_orange_rouge = (("green", None), ("orange", 25), ("red", 35))
+    # vert : dans la cible (35 s, BNF2) ; orange : au-delà de la cible, avant la limite dure ; rouge : 40 s, limite dure
+    vert_orange_rouge = (("green", None), ("orange", 35), ("red", 40))
     return [
         stat("Questions", "SELECT COUNT(*) AS valeur FROM v_suivi_tours WHERE $__timeFilter(created_at)", 0, 0,
              description="Messages reçus (réponses de l'agent et de l'étude guidée)."),
@@ -76,9 +81,10 @@ def panneaux():
         stat("Temps médian", centile(0.5), 6, 0, "s", 1, vert_orange_rouge,
              "Moitié des réponses de l'agent en moins de ce temps."),
         stat("95 % en moins de", centile(0.95), 9, 0, "s", 1, vert_orange_rouge,
-             "BNF2 : toute réponse écrite en 35 s au plus."),
-        stat("Réponses ancrées", "SELECT 100 * SUM(garde_faits = 'ancre') / NULLIF(SUM(garde_faits IN ('ancre', "
-             "'repli')), 0) AS valeur FROM v_suivi_tours WHERE $__timeFilter(created_at)", 12, 0, "percent", 0,
+             "BNF2 : réponses prévues pour 35 s au plus (cible) ; la limite dure est 40 s (au-delà : repli)."),
+        stat("Réponses ancrées", "SELECT 100 * SUM(garde_faits IN ('ancre', 'mixte')) / NULLIF(SUM(garde_faits IN "
+             "('ancre', 'mixte', 'repli', 'sortie_bloquee')), 0) AS valeur FROM v_suivi_tours "
+             "WHERE $__timeFilter(created_at)", 12, 0, "percent", 0,
              (("red", None), ("orange", 80), ("green", 90)),
              "BNF1 : réponses dont chaque chiffre, lien et balise vient d'un outil ; le reste est la réponse de repli."),
         stat("Avis utiles", "SELECT 100 * SUM(avis = 1) / NULLIF(COUNT(avis), 0) AS valeur FROM v_suivi_tours "
@@ -96,10 +102,12 @@ def panneaux():
                "/ 1000 AS `médiane`, PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY latence_ms) OVER (PARTITION BY t) "
                f"/ 1000 AS `95 %` FROM (SELECT $__timeGroup(created_at, $__interval) AS t, latence_ms FROM v_suivi_tours "
                f"WHERE $__timeFilter(created_at) AND {AGENT}) x ORDER BY 1", 0, 4, 12, 8, "s",
-               paliers=(("transparent", None), ("red", 35)), description="Ligne rouge : la limite de 35 s (BNF2)."),
+               paliers=(("transparent", None), ("orange", 35), ("red", 40)),
+               description="Orange : la cible de 35 s (BNF2) ; rouge : la limite dure de 40 s (au-delà, le repli)."),
         courbe("Questions reçues",
-               "SELECT $__timeGroupAlias(created_at, $__interval), SUM(garde_faits = 'ancre') AS `ancrées`, "
-               "SUM(garde_faits = 'repli') AS `repli`, SUM(garde_faits = 'etude') AS `étude de projet` "
+               "SELECT $__timeGroupAlias(created_at, $__interval), SUM(garde_faits IN ('ancre', 'mixte')) AS `ancrées`, "
+               "SUM(garde_faits = 'repli') AS `repli`, SUM(garde_faits = 'etude') AS `étude de projet`, "
+               "SUM(garde_faits IN ('hors_offre', 'sortie_bloquee')) AS `hors de l'offre de l'AFI` "
                "FROM v_suivi_tours WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1", 12, 4, 12, 8,
                barres=True, empile=True),
 
@@ -127,6 +135,21 @@ def panneaux():
                 "`en erreur le`, last_ok_at AS `dernier succès` FROM v_suivi_sources WHERE en_erreur "
                 "ORDER BY last_error_at DESC LIMIT 50", 14, 20, 10, 8,
                 "Contrôle hebdomadaire des pages et documents cités (dalila.sources.hebdo)."),
+
+        # portée de l'offre de l'AFI (db/migrations/011_suivi_portee.sql) : décision du filtre d'entrée, héritée ou non
+        jauges("Portée des questions", f"SELECT {PORTEE} AS `portée`, COUNT(*) AS questions FROM v_suivi_tours "
+               "WHERE $__timeFilter(created_at) AND portee_effective IS NOT NULL GROUP BY 1 ORDER BY 2 DESC", 0, 28, 8, 9,
+               "Filtre d'entrée : ce que le visiteur demande est-il dans l'offre de l'AFI ? « suite » : décision reprise "
+               "de la demande en cours (conversation et journal de la session), le message ne nommant aucun bien."),
+        tableau("Derniers tours à vérifier", "SELECT created_at AS `quand`, id AS `tour`, LEFT(session_id, 8) AS "
+                "`session`, langue, garde_faits AS `réponse`, ROUND(latence_ms / 1000, 1) AS `durée (s)`, "
+                f"{PORTEE} AS `portée`, portee_motif AS `motif`, portee_heritee AS `reprise de`, "
+                "IF(portee_desaccord, 'oui', '') AS `désaccord`, (SELECT GROUP_CONCAT(o.outil ORDER BY o.outil "
+                "SEPARATOR ', ') FROM v_suivi_outils o WHERE o.tour_id = t.id) AS `outils` FROM v_suivi_tours t "
+                "WHERE $__timeFilter(created_at) AND (garde_faits IN ('repli', 'hors_offre', 'sortie_bloquee', 'mixte') "
+                "OR portee_heritee IS NOT NULL OR latence_ms > 25000) ORDER BY id DESC LIMIT 100", 8, 28, 16, 9,
+                "Repli, refus de la portée, réponse arrêtée, décision reprise d'une suite, ou réponse lente. Sans texte "
+                "(vie privée) : le n° de tour se lit dans /admin/ (questions mal traitées) ou dans agent_turns."),
     ]
 
 

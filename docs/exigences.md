@@ -63,7 +63,7 @@ ailleurs : BF4 (qualification du projet, étude de projet), cas d'utilisation 6 
 | Réf. | Besoin (résumé) | Cible | Module | État |
 |---|---|---|---|---|
 | BNF1 | Tout chiffre vient des données de l'AFI | 100 % | `dalila/harnais` (ancrage), vues `v_pub_*` | Fait (vérification d'ancrage de chaque nombre et balise ; listes écrites par le harnais) |
-| BNF2 | Temps de réponse à l'écrit | ≤ 35 s | `dalila/harnais`, `dalila/moteurs` | Fait (banc d'essai, processeur 8 fils : médiane 23 s, aucune réponse au-delà de 35 s) |
+| BNF2 | Temps de réponse à l'écrit | ≤ 35 s (cible ; limite dure 40 s, décidée le 2026-12-05 : docs/decisions.md) | `dalila/harnais`, `dalila/moteurs` | Fait (banc d'essai, processeur 8 fils : médiane 23 s, aucune réponse au-delà de 35 s) |
 | BNF3 | Reconnaissance vocale | ≤ 4 s | `dalila/voix` | Fait (≈ 2,8 s en fr, en, de, tr ; ≈ 3,7 s en tunisien sur de vrais extraits ; plus de 4 s pour des phrases de plus de 6 à 8 s) |
 | BNF4 | Panne d'une API : réponse en texte quand même | aucune erreur brute | `dalila/harnais` | Fait (moteur arrêté, délai, base injoignable : réponse en texte ; tests du harnais) |
 | BNF5 | Français, anglais, arabe sans régression | jeu de test | `eval/` | Partiel (jeux de test en place) |

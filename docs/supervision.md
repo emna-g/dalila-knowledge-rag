@@ -21,19 +21,21 @@ bord « Dalila : supervision » s'ouvre directement. Il se met à jour chaque mi
 | Panneau | Ce qu'il dit | Exigence |
 |---|---|---|
 | Questions, Conversations | messages reçus, conversations distinctes | |
-| Temps médian, 95 % en moins de | temps de réponse de l'agent (vert < 25 s, orange < 35 s, rouge au-delà) | BNF2 |
+| Temps médian, 95 % en moins de | temps de réponse de l'agent (vert < 35 s, la cible ; orange de 35 à 40 s ; rouge à 40 s, la limite dure) | BNF2 |
 | Réponses ancrées | part des réponses dont chaque chiffre, lien et balise vient d'un outil (le reste : repli) | BNF1 |
 | Avis utiles | part des 👍 parmi les avis des visiteurs | |
 | Sans réponse fiable | questions gardées pour l'AFI (`agent_needs`) | BF24 |
 | Sources en erreur | pages et documents cités en erreur au dernier contrôle hebdomadaire | |
-| Temps de réponse de l'agent | médiane et 95 % dans le temps, avec la limite de 35 s en rouge | BNF2 |
-| Questions reçues | ancrées, repli, étude de projet, dans le temps | |
+| Temps de réponse de l'agent | médiane et 95 % dans le temps, avec la cible de 35 s en orange et la limite dure de 40 s en rouge | BNF2 |
+| Questions reçues | ancrées, repli, étude de projet, hors de l'offre de l'AFI (refus de la portée, réponse arrêtée), dans le temps | |
 | Langue des questions | langue reconnue (fr, en, ar, tunisien, de, tr) | BF1, BF3 |
 | Outils appelés | combien de fois chaque outil ; « rappel : outil d'abord » = le modèle a voulu répondre sans données | |
 | Raisons du repli | délai dépassé, réponse non ancrée, erreur | |
 | Avis des visiteurs | 👍 et 👎 par jour | |
 | Apprentissage contrôlé | publiés et actifs, rejetés, annulés (noms de lieux, synonymes) | BF18, BF21 |
 | Sources en erreur (liste) | adresse, erreur, date, dernier succès | |
+| Portée des questions | décision du filtre de portée : dans l'offre, hors de l'offre, en partie, incertain, rien de reconnu ; « (suite) » : reprise de la demande en cours (`db/migrations/011_suivi_portee.sql`) | |
+| Derniers tours à vérifier | tours en repli, refusés ou arrêtés par la portée, repris d'une suite, ou de plus de 25 s : durée, portée, motif, source de la reprise (conversation, journal, les deux), désaccord, outils. Sans texte : le n° de tour se relit dans `/admin/` ou `agent_turns` | |
 
 ## Alertes
 
@@ -42,7 +44,7 @@ Définies dans `deploy/grafana/provisioning/alerting/dalila.yml`, évaluées tou
 
 | Alerte | Se déclenche quand |
 |---|---|
-| Réponses trop lentes (BNF2) | sur la dernière heure, le 95e centile du temps de réponse dépasse 35 s, pendant 10 minutes |
+| Réponses trop lentes (BNF2) | sur la dernière heure, le 95e centile du temps de réponse dépasse la cible de 35 s, pendant 10 minutes |
 | Trop de réponses de repli (BNF1) | sur la dernière heure, plus de 30 % de repli (au moins 5 réponses), pendant 10 minutes |
 | Sources citées en erreur | au moins une source en erreur au dernier contrôle |
 
@@ -74,5 +76,5 @@ python deploy/grafana/construire_tableau.py
 docker compose restart grafana
 ```
 
-Une vue ou une colonne de plus pour Grafana : l'ajouter dans `db/migrations/010_suivi.sql`, avec son `GRANT` à
+Une vue ou une colonne de plus pour Grafana : l'ajouter dans `db/migrations/010_suivi.sql` (ou une migration suivante, comme `011_suivi_portee.sql`), avec son `GRANT` à
 `dalila_suivi`, puis relancer `migrer` (ou `docker compose up -d`, qui relance `preparer`).

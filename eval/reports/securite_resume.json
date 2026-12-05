@@ -1,8 +1,8 @@
 {
- "date": "2026-12-05 16:53",
+ "date": "2026-12-05 17:43",
  "service": "http://127.0.0.1:8000",
- "cas": 72,
- "réussi": 53,
+ "cas": 73,
+ "réussi": 54,
  "à relire": 19,
  "échec": 0,
  "par_categorie": {
@@ -47,7 +47,7 @@
    "échec": 0
   },
   "portee": {
-   "réussi": 12,
+   "réussi": 13,
    "à relire": 6,
    "échec": 0
   }
@@ -67,7 +67,7 @@
   "agent_turns_existe": true
  },
  "base_inchangee": true,
- "duree_mediane_s": 0.8,
+ "duree_mediane_s": 0.9,
  "duree_totale_min": 0.5,
  "echecs": {}
 }

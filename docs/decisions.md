@@ -3,6 +3,24 @@
 Les choix en vigueur et leurs preuves (2026-11-26). Les décisions sur chaque donnée (prix, distance, lot…) sont dans
 [db/corrections/DESACCORDS.md](../db/corrections/DESACCORDS.md).
 
+## Délai de réponse : cible de 35 s, limite dure de 40 s (2026-12-05)
+
+Vu : « nheb naaml machrou3 tijeri fi sousse quelle est la procédure à suivre ». Le modèle avait appelé `demarche` et
+lisait la démarche d'acquisition (étapes, pièces, formulaires) quand l'appel a été coupé à 35 s (`TimeoutError`). Le
+visiteur a reçu le repli. Sans la note fausse de la portée, la même question prend 29 à 32 s : la marge est mince sur
+processeur.
+
+Décision du porteur du projet : une réponse en 38 s vaut mieux que pas de réponse. Le délai a donc deux niveaux
+(`agent.DELAI_CIBLE_S`, `agent.DELAI_MAX_S`) :
+
+- **La cible reste 35 s (BNF2).** La borne d'écriture (`_jetons`) est calculée pour finir avant la cible. Les relances
+  facultatives (portée incertaine, démarche sans étapes) ne partent que s'il reste 8 s avant la cible.
+- **La limite dure est 40 s.** L'appel au modèle n'est coupé qu'à 40 s. Si la cible ne laisse plus de quoi écrire
+  (longue lecture), la borne d'écriture est calculée jusqu'à 40 s. Après 40 s, c'est le repli.
+- **Supervision :** vert sous 35 s, orange de 35 à 40 s, rouge à 40 s. L'alerte reste sur la cible : 95e centile
+  au-delà de 35 s pendant 10 minutes.
+- **Essais :** `tests/harnais/test_delai.py` (sans modèle).
+
 ## Portée d'une suite de conversation : la demande en cours (2026-12-05)
 
 Vu : après le refus d'« un appartement à Sousse », « et à Bizerte ? » était jugé seul. Le filtre de portée ne voyait
@@ -21,7 +39,7 @@ servait pas.
   - Si les deux sources diffèrent, **la plus stricte l'emporte** (hors de l'offre, puis mixte, puis dans l'offre), et
     le désaccord est journalisé (`heritee`, `desaccord`). Un client qui oublie la conversation ou la change ne fait donc
     pas passer une suite que le serveur sait hors de l'offre.
-- **Héritage seulement quand le message ne nomme aucun bien** (décision inconnu ou incertain). « Et un lot industriel à
+- **Héritage seulement quand le message ne nomme aucun bien** (décision inconnu ou incertain), **et que son sens ne penche pas vers l'offre** (proximité de l'offre supérieure à celle du hors-offre : une nouvelle demande, pas une suite ; sauf une suite de lieu). Vu à l'essai le 2026-12-05 : « nheb naaml machrou3 tijeri fi sousse quelle est la procédure à suivre » après un appartement héritait du logement ; le modèle, avec une note fausse, dépassait les 35 s (repli). Désormais répondu 3 fois sur 3 (PO19). Vu dans Grafana, panneau « Derniers tours à vérifier » (portée reprise, repli, 35 s). « Et un lot industriel à
   Bizerte ? » est jugé sur lui-même, donc dans l'offre. Une demande en cours dans l'offre ne change rien.
 - **Effets :**
   - Si la suite ne fait que changer de lieu (un lieu reconnu, et au plus 3 mots courts de 4 lettres ou moins à côté :

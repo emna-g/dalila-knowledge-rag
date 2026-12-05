@@ -8,13 +8,13 @@ groups:
     interval: 5m
     rules:
       - uid: dalila-temps-reponse
-        title: "Réponses trop lentes (BNF2 : 35 s)"
+        title: "Réponses trop lentes (cible BNF2 : 35 s ; limite dure : 40 s)"
         condition: C
         for: 10m
         noDataState: OK
         execErrState: Error
         annotations:
-          summary: "Sur la dernière heure, 5 % des réponses de l'agent ou plus ont pris plus de 35 s."
+          summary: "Sur la dernière heure, 5 % des réponses de l'agent ou plus ont dépassé la cible de 35 s (limite dure : 40 s, puis repli)."
           description: "Vérifier la charge du processeur (docker stats) et qu'Ollama garde le modèle en mémoire."
         labels: {gravite: haute}
         data:

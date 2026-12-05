@@ -44,7 +44,7 @@ export const api = {
   lot: (id: number) => lire<Lot>(`/carte/lots/${id}`),
   sante: () => lire<{ pret: boolean; base: boolean; modele: string }>('/sante', 8000),
 
-  /** POST /carte/chatbot : l'API répond en 35 s au plus ; 90 s de marge pour un processeur chargé. */
+  /** POST /carte/chatbot : l'API répond en 35 s (cible), 40 s au plus ; 90 s de marge pour un processeur chargé. */
   async demander(corps: { message: string; history: { role: string; content: string }[]; lang: string; contexte?: object | null; session_id: string }) {
     const r = await envoyer('/carte/chatbot', corps, 90000)
     if (!r.ok) throw new Error(`HTTP ${r.status}`)

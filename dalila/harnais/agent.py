@@ -6,7 +6,8 @@
 
 Boucle : le modèle lit la question -> appelle des outils du registre (liste fermée, arguments validés, lecture seule)
 -> lit une vue courte de leurs résultats -> recommence ou répond. Bornes : nombre d'étapes, d'appels par étape, jetons
-écrits et délai total (BNF2 : 35 s).
+écrits et délai total : la réponse est prévue pour 35 s (BNF2 : bornes d'écriture, relances), la limite dure est 40 s
+(seul l'appel en cours au modèle peut finir entre 35 et 40 s, plutôt que de donner le repli).
 
 Le harnais fait ce qu'un petit modèle sur processeur fait lentement ou mal (mesures : docs/decisions.md) :
 - avant le modèle, le filtre de portée (traitement/portee.py, catalogue sourcé du graphe) : une demande hors de l'offre
@@ -34,6 +35,9 @@ JETONS_ETAPE = 130          # un appel d'outil fait 20 à 50 jetons ; une répon
 JETONS_MIN = 50             # de quoi écrire un appel d'outil
 JETONS_PAR_S = 4.0          # écriture mesurée sur processeur 8 fils (4,5 à 6 jetons/s) : valeur prudente
 CARACTERES_LUS_PAR_S = 200  # lecture de texte nouveau (≈ 70 jetons/s, 3 caractères par jeton)
+# délai : la cible (BNF2), pour laquelle la réponse est prévue, et la limite dure, décidée le 2026-12-05 (vu : la
+# démarche d'acquisition lue, réponse en cours d'écriture, coupée à 35 s et remplacée par le repli)
+DELAI_CIBLE_S, DELAI_MAX_S = 35.0, 40.0
 RAPPELS_MAX = 2
 
 
@@ -522,9 +526,10 @@ def journal_outils(journal):
 
 
 class Agent:
-    def __init__(self, modele=None, delai_s=35.0, etapes_max=6, appels_par_etape=4):
+    def __init__(self, modele=None, delai_s=DELAI_CIBLE_S, etapes_max=6, appels_par_etape=4, delai_max_s=DELAI_MAX_S):
         self.modele = modele or MODELE_LLM
         self.delai_s, self.etapes_max, self.appels_par_etape = delai_s, etapes_max, appels_par_etape
+        self.delai_max_s = max(delai_max_s, delai_s)   # limite dure, jamais avant la cible
         self.outils = [d for d in definitions() if d["function"]["name"] not in OUTILS_CACHES] + [HORS_SUJET, ETUDE,
                                                                                                    REFORMULER]
 
@@ -546,7 +551,8 @@ class Agent:
 
     def repondre(self, message, historique=(), lang=None, contexte=None, portee_session=()):
         debut = time.time()
-        fin = debut + self.delai_s
+        fin = debut + self.delai_s            # cible : bornes d'écriture, relances
+        limite = debut + self.delai_max_s     # limite dure : appel au modèle coupé, repli
         message, historique = nettoyer_entree(message, historique)
         pour_le_modele = [{**h, "content": parcours.lignes_du_harnais(h.get("content", ""))} if h.get("role") == "assistant"
                           else h for h in historique]
@@ -618,6 +624,12 @@ class Agent:
             if portee["decision"] in ("inconnu", "incertain"):   # rien de nommé : la demande en cours, s'il y en a une
                 precedents = [tout[i][1] for i in range(len(tout) - 2, -1, -1) if tout[i][0] == "user" and not un_clic(i)]
                 heritee = portee_heritee(precedents, portee_session)
+                so, sh = portee.get("proximite_offre"), portee.get("proximite_hors")
+                if heritee and so is not None and sh is not None and so > sh and not suite_de_lieu(portee):
+                    # une nouvelle demande, pas une suite : son sens est plus proche de l'offre que du hors-offre
+                    # (vu le 2026-12-05 : « nheb naaml machrou3 tijeri fi sousse quelle est la procédure » après un
+                    # appartement héritait du logement, le modèle recevait une note fausse)
+                    heritee = None
             if heritee:
                 portee = {**portee, "heritee": heritee, "motif": portee.get("motif") or heritee.get("motif")}
             entree_portee = {"etape": 0, "outil": "verifier_portee", "par": "harnais", "erreur": p.get("erreur"),
@@ -700,13 +712,18 @@ class Agent:
             messages.append({"role": "tool", "tool_name": "chercher_lots", "content": contenu})
 
         for etape in range(1, self.etapes_max + 1):
-            reste = fin - time.time()
-            if reste < 1:
+            reste, reste_dur = fin - time.time(), limite - time.time()
+            if reste_dur < 1:
                 return sortie_repli(etape, "délai dépassé")
+            # écriture prévue pour finir avant la cible ; si la cible ne laisse plus de quoi écrire (longue lecture),
+            # avant la limite dure : une réponse en 38 s vaut mieux que le repli
+            jetons = _jetons(reste, a_lire)
+            if jetons <= JETONS_MIN:
+                jetons = _jetons(reste_dur, a_lire)
             try:
                 # avant d'écrire, après des résultats en français : rappel de la langue du visiteur, non gardé
-                r = discuter(messages + ([rappel_langue] if journal_outils(journal) else []), outils=self.outils, modele=self.modele, delai_s=reste,
-                             jetons_max=_jetons(reste, a_lire), arret_si_texte=not journal_outils(journal)
+                r = discuter(messages + ([rappel_langue] if journal_outils(journal) else []), outils=self.outils, modele=self.modele, delai_s=reste_dur,
+                             jetons_max=jetons, arret_si_texte=not journal_outils(journal)
                              and rappels < RAPPELS_MAX, reponse_attendue=journal_outils(journal))
                 a_lire = 0
             except ErreurMoteur as ex:

@@ -26,7 +26,7 @@
   var script = document.currentScript;
   var API = ((script && script.getAttribute("data-api")) || "").replace(/\/+$/, "");
   var BASE = script && script.src ? script.src.replace(/[^\/]*$/, "") : "";   // dossier de dalila.js
-  var DELAI_MS = 90000;           // l'API répond en 35 s au plus ; marge pour un processeur chargé
+  var DELAI_MS = 90000;           // l'API répond en 35 s (cible), 40 s au plus ; marge pour un processeur chargé
   var HISTORIQUE_MAX = 20;        // l'API garde les 20 derniers messages
   var TAILLE_MAX = 500;           // l'agent lit 500 caractères au plus
   var RTL = { ar: 1, aeb: 1, arq: 1, ayl: 1 };
