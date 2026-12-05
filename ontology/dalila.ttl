@@ -69,6 +69,20 @@ dal:RegimeZone a owl:Class ; rdfs:subClassOf dal:Incitation ; skos:prefLabel "R�
 
 dal:NatureProjet a owl:Class ; rdfs:subClassOf dal:Projet ; skos:prefLabel "Nature du projet (usine, dépôt…)"@fr .
 
+# ---------------------------------------------------------------- portée de l'offre de l'AFI (filtre d'entrée et de sortie)
+# Ce que le visiteur DEMANDE (l'objet), comparé à ce que l'AFI propose, d'après ses textes (loi de création, article 2 ;
+# page « Activités » ; cahier des charges des zones). Pas une famille : un bien hors de l'offre ne rend jamais un
+# message « du domaine de l'AFI », même s'il nomme un lieu. Les entrées sont générées par construire_abox, sourcées.
+dal:Portee a owl:Class ; skos:prefLabel "Portée de l'offre de l'AFI"@fr .
+dal:OffreAFI a owl:Class ; rdfs:subClassOf dal:Portee ; skos:prefLabel "Ce que l'AFI propose"@fr .
+dal:HorsOffreAFI a owl:Class ; rdfs:subClassOf dal:Portee ; skos:prefLabel "Ce que l'AFI ne propose pas"@fr ;
+    rdfs:comment "Bien ou service voisin du domaine (immobilier, foncier, emploi) que l'AFI ne propose pas."@fr .
+dal:ExpressionNeutre a owl:Class ; rdfs:subClassOf dal:Portee ; skos:prefLabel "Expression sans bien demandé"@fr ;
+    rdfs:comment "Expression qui contient un mot de bien sans en demander un (« maison mère ») : le mot n'est pas lu seul."@fr .
+[] a owl:AllDisjointClasses ; owl:members ( dal:OffreAFI dal:HorsOffreAFI dal:ExpressionNeutre ) .
+dal:motifPortee a owl:DatatypeProperty ; rdfs:domain dal:HorsOffreAFI ;
+    skos:prefLabel "motif (logement, agricole, emploi) : choisit la réponse écrite par le harnais"@fr .
+
 dal:CahierDesCharges a owl:Class ; rdfs:subClassOf dal:Document ; skos:prefLabel "Cahier des charges de zone"@fr .
 dal:PlanLotissement  a owl:Class ; rdfs:subClassOf dal:Document ; skos:prefLabel "Plan de lotissement"@fr .
 dal:Formulaire       a owl:Class ; rdfs:subClassOf dal:Document ; skos:prefLabel "Formulaire"@fr .

@@ -1,0 +1,17 @@
+# La base de Dalila, lue par le compte dalila_suivi : seulement les vues v_suivi_* (db/migrations/010_suivi.sql).
+apiVersion: 1
+datasources:
+  - name: Dalila (MariaDB)
+    uid: dalila-db
+    type: mysql
+    url: ${SUIVI_BASE}
+    user: dalila_suivi
+    isDefault: true
+    editable: false
+    jsonData:
+      database: afi
+      maxOpenConns: 4
+      maxIdleConns: 2
+      timezone: "+00:00"
+    secureJsonData:
+      password: ${DB_SUIVI_PASSWORD}

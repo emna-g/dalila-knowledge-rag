@@ -1,0 +1,10 @@
+# Le tableau de bord vient du dépôt (deploy/grafana/dashboards) : le modifier là, pas dans Grafana.
+apiVersion: 1
+providers:
+  - name: dalila
+    folder: Dalila
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

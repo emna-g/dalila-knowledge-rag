@@ -138,6 +138,15 @@ def test_parcours_guide():
     assert P.etat(ech, ld)["activite"] == "conserverie de poisson"
     assert "[[DEMANDE]]" in P.suites("fr", "OM Laatham Sidi Bouzid")
     assert P.etat(ech + [("user", "et à Sfax ?")], ld) == {"lieu": "Sfax"}      # nouveau lieu : nouveau parcours
+    # à la question de l'activité, une nouvelle recherche ou un critère changé ne sont pas une activité (vu le 2026-11-29)
+    act = [("user", "Je cherche un terrain industriel à Sfax"), ("assistant", P.T["activite"]["fr"])]
+    assert P.etat(act + [("user", "Je cherche un lot de plus de 5000 m² à Bizerte")], ld) == {"lieu": "Bizerte"}
+    assert "activite" not in P.etat(act + [("user", "Finalement je veux plus de 5000 m²")], ld)
+    assert P.etat(act + [("user", "conserverie de poisson à Sfax")], ld)["activite"] == "conserverie de poisson à Sfax"
+    # un nom approché à côté d'une surface n'est pas un lieu (« akther » : plus ; MAKTHER, une zone) ; un nom exact l'est
+    ldr = lambda t: [(l["type"], l["nom"], l["ressemblance"]) for l in appeler("resoudre_lieu", {"texte": t})["lieux"]]  # noqa: E731
+    assert P.etat(act + [("user", "n7eb akther men 5000 m2")], ldr) == {"lieu": "Sfax"}
+    assert P.etat(act + [("user", "أكثر من 5000 م² في بنزرت")], ldr) == {"lieu": "Bizerte"}
 
 
 def test_vues_et_bloc():
@@ -230,7 +239,7 @@ def test_registre_robuste():
     assert q("SELECT COUNT(*) n FROM v_pub_zones")[0]["n"] == 50
     noms = {d["function"]["name"] for d in definitions()}
     assert noms == {"relier_concepts", "conseiller", "resoudre_lieu", "chercher_lots", "fiche_zone", "lister_zones",
-                    "zones_proches", "demarche", "chercher_passages"}
+                    "zones_proches", "demarche", "chercher_passages", "verifier_portee"}
 
 
 def test_reformuler_tableau_resume():

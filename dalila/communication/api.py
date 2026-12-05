@@ -68,8 +68,13 @@ def _prechauffer():
 
 
 app = FastAPI(title="Dalila", version="1.0", lifespan=_demarrage)
-app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("DALILA_CORS", "*").split(","),
-                   allow_methods=["GET", "POST"], allow_headers=["*"], expose_headers=["X-Dalila-Lecture", "X-Dalila-Voix"])
+# CORS fermé par défaut (essai de sécurité AP08, 2026-11-29) : l'interface est servie à la même adresse que l'API, et
+# un site étranger ne doit pas pouvoir appeler Dalila depuis le navigateur d'un visiteur. DALILA_CORS liste les origines
+# autorisées (séparées par des virgules) quand l'interface est ailleurs, par exemple sur le site de l'AFI.
+_ORIGINES = [o.strip() for o in os.environ.get("DALILA_CORS", "").split(",") if o.strip() and o.strip() != "*"]
+if _ORIGINES:
+    app.add_middleware(CORSMiddleware, allow_origins=_ORIGINES, allow_methods=["GET", "POST"], allow_headers=["*"],
+                       expose_headers=["X-Dalila-Lecture", "X-Dalila-Voix"])
 
 from dalila.communication.admin import routeur as _admin  # noqa: E402  (BF12, BF15, BF21 : écrans d'administration)
 app.include_router(_admin)
@@ -122,6 +127,39 @@ def _ecrire(sql, *p):
         return None
 
 
+TOURS_SESSION, DUREE_SESSION_MIN = 6, 60
+
+
+def _portee_session(session_id):
+    """Décisions de portée effectives des derniers tours de la session (journal du serveur, du plus récent au plus
+    ancien) : contrôle croisé de la conversation envoyée par le client (agent.portee_heritee). Une panne de la base
+    n'empêche jamais la réponse : la conversation reste alors la seule source."""
+    if not session_id:
+        return []
+    try:
+        con = db("rw")
+        try:
+            with con.cursor() as cur:
+                cur.execute("SELECT outils FROM agent_turns WHERE session_id = %s AND created_at >= NOW() - INTERVAL %s "
+                            "MINUTE ORDER BY id DESC LIMIT %s", (session_id, DUREE_SESSION_MIN, TOURS_SESSION))
+                lignes = cur.fetchall()
+        finally:
+            con.close()
+    except Exception:  # noqa: BLE001
+        log.exception("journal de session")
+        return []
+    out = []
+    for ligne in lignes:
+        try:
+            outils = json.loads(ligne["outils"] or "[]")
+        except (TypeError, ValueError):
+            continue
+        a = next((o.get("arguments") or {} for o in outils if o.get("outil") == "verifier_portee"), None)
+        if a and a.get("effective"):
+            out.append({"decision": a["effective"], "motif": a.get("motif"), "hors": a.get("hors") or []})
+    return out
+
+
 @app.post("/carte/chatbot", response_model=Reponse)
 def chatbot(q: Question):
     lang = (q.lang or "fr").strip().lower()[:10]
@@ -132,7 +170,7 @@ def chatbot(q: Question):
     try:
         with _CALCUL:
             r = AGENT.repondre(q.message, historique=[m.model_dump() for m in q.history], lang=lang,
-                               contexte=q.contexte)
+                               contexte=q.contexte, portee_session=_portee_session(q.session_id))
     except Exception as ex:  # noqa: BLE001  (BNF4)
         log.exception("agent")
         r = {"reponse": REPLI.get(lang[:2], REPLI["fr"]), "source": "repli", "outils": [], "duree_s": 0.0,
@@ -144,14 +182,19 @@ def chatbot(q: Question):
     langue = det.get("langue") or lang
     outils = [{"outil": o["outil"], "arguments": o.get("arguments"), **({"arguments_modele": o["arguments_modele"]}
               if o.get("arguments_modele") else {})} for o in r["outils"]]  # lieu inconnu : pour l'apprentissage
+    # garde : ancre, repli, mixte (en partie hors de l'offre), hors_offre (refus du filtre d'entrée), sortie_bloquee
+    # (réponse arrêtée par le filtre de sortie) ; « ancre » ou « repli » quand l'agent n'en donne pas
+    garde = r["source"] if r["source"] == "repli" else (r.get("garde") or "ancre")
     log_id = _ecrire("INSERT INTO agent_turns (session_id, texte_anonymise, langue, outils, garde_faits, latence_ms, "
-                     "source, reponse, script) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)", q.session_id, texte, langue,
-                     json.dumps(outils, ensure_ascii=False), "ancre" if r["source"] == "dalila" else "repli",
+                     "source, reponse, script) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)", session, texte, langue,
+                     json.dumps(outils, ensure_ascii=False), garde[:20],
                      int(r["duree_s"] * 1000), r["source"], masquer(r.get("texte_modele") or "")[:4000] or None,
                      det.get("ecriture"))
-    if r["source"] == "repli" and texte:
-        _ecrire("INSERT INTO agent_needs (texte_anonymise, langue, raison) VALUES (%s, %s, %s)",
-                texte, langue, (r.get("erreur") or "repli")[:60])
+    if (r["source"] == "repli" or garde in ("hors_offre", "sortie_bloquee")) and texte:
+        # refus de la portée aussi : relus chaque semaine, pour trouver un refus à tort (dalila.apprentissage.besoins)
+        raison = r.get("erreur") or garde
+        _ecrire("INSERT INTO agent_needs (texte_anonymise, langue, raison) VALUES (%s, %s, %s)", texte, langue,
+                raison[:60])
     message = r["reponse"]
     if any(o["outil"] == "demarche" and (o.get("arguments") or {}).get("service") == "acquisition" for o in outils):
         message += chr(10) + "[[DEMANDE]]"   # BF11 : l'interface propose de préparer la demande (brouillon, jamais déposé)

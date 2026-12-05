@@ -1,0 +1,8 @@
+# Portée de l'offre de l'AFI : ce qu'elle ne propose pas, avec le motif et la source (filtre d'entrée et de sortie).
+PREFIX dal: <https://afi.nat.tn/ontology/dalila#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+SELECT ?entree ?motif ?source WHERE {
+  ?entree a dal:HorsOffreAFI ; dal:motifPortee ?motif ; dcterms:source ?source .
+  FILTER EXISTS { ?o a dal:OffreAFI ; dcterms:source ?s2 }
+}

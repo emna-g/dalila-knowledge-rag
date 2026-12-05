@@ -42,6 +42,102 @@ ROLE_ORGANISME = {
 EQUIPEMENTS_TOUT_PROJET = ["electricite_puissance", "eau_debit", "station_epuration", "telephone"]
 PAS_UN_SECTEUR = {"incitations_et_avantages"}  # rubrique de la page de la nomenclature, pas un secteur
 
+# ---------------- Portée de l'offre de l'AFI : ce que le visiteur peut lui demander, et ce qu'elle ne propose pas.
+# Sources lues le 2026-12-05 (docs/decisions.md, « Portée de l'offre de l'AFI »). Formes en français, et dans une autre
+# langue seulement si elles sont attestées (règle du graphe : une traduction écrite par Claude irait dans « a-valider ») ;
+# les autres langues sont reconnues par le sens (formes et descriptions, BGE-M3 multilingue). Pas de « منزل » (maison) :
+# c'est aussi le début de noms de lieux (منزل بورقيبة, منزل حر). Une forme est un BIEN demandé, jamais un verbe ou un mot générique
+# (« acheter », « procédure » valent aussi pour un appartement).
+SRC_LOI_AFI = Literal("https://www.afi.nat.tn/fr/cadre-juridique/ (loi de création de l'AFI, article 2 : lots et "
+                      "bâtiments industriels « destinés à la vente ou à la location »)")
+SRC_ACTIVITE_AFI = Literal("https://www.afi.nat.tn/fr/lactivite-de-lagence-fonciere-industrielle/ (« l'aménagement des "
+                           "zones ainsi que la construction des locaux industriels »)")
+SRC_REGLEMENT_ZONE = Literal("base AFI afi.sql, chatbot_connaissances id 89 (règlement d'urbanisme type : cahier des "
+                             "charges de la ZI de Jendouba – El Irtiyeh, 2024 ; habitations interdites, sauf logement de "
+                             "gardiennage et locaux de séjour du personnel ; centre de vie : commerces, cafés, banques)")
+SRC_SERVICES_AFI = Literal("https://www.afi.nat.tn/fr/nos-services/ (via chatbot_connaissances)")
+OFFRE, HORS, NEUTRE = (Namespace("https://afi.nat.tn/ontology/dalila#")[c]
+                       for c in ("OffreAFI", "HorsOffreAFI", "ExpressionNeutre"))
+NOTES_PORTEE = {  # vu le 2026-12-05 : « louer un bâtiment industriel » recevait la démarche d'ACHAT
+    "location_lot_batiment": "La loi de création de l'AFI lui permet de louer des lots et des bâtiments industriels, "
+                             "mais aucune offre de location n'est publiée dans ses données : dire qu'aucune offre de "
+                             "location n'est connue et conseiller de contacter l'AFI (+216 71 124 260) ; ne pas "
+                             "présenter la démarche d'achat comme une démarche de location.",
+}
+PORTEE = [  # (id, classe, motif, libellé, formes, descriptions (pour le sens), sources)
+    ("lot_industriel", OFFRE, None, "Lot de terrain industriel",
+     ["lot industriel", "lots industriels", "terrain industriel", "terrains industriels", "lot de terrain",
+      "parcelle industrielle", "lot aménagé", "lots aménagés"],
+     ["acheter un lot de terrain industriel aménagé dans une zone industrielle de l'AFI",
+      "lots industriels disponibles : prix au mètre carré, surface, zone"], [SRC_LOI_AFI]),
+    ("location_lot_batiment", OFFRE, None, "Location d'un lot ou d'un bâtiment industriel",
+     ["louer un lot", "location d'un lot", "location de lot", "location de lots", "louer un terrain industriel",
+      "louer un bâtiment industriel", "location d'un bâtiment industriel", "louer un local industriel",
+      "location d'un local industriel", "louer un hangar"],
+     ["louer un lot ou un bâtiment industriel auprès de l'AFI"], [SRC_LOI_AFI]),
+    ("batiment_industriel", OFFRE, None, "Bâtiment ou local industriel",
+     ["bâtiment industriel", "bâtiments industriels", "local industriel", "locaux industriels", "hangar", "hangars",
+      "usine clé en main", "atelier industriel"],
+     ["acheter, louer ou construire un bâtiment industriel, une usine, un atelier ou un dépôt dans une zone industrielle"],
+     [SRC_LOI_AFI, SRC_ACTIVITE_AFI]),
+    ("commerce_centre_de_vie", OFFRE, None, "Commerce ou service dans le centre de vie d'une zone industrielle",
+     ["centre de vie"],
+     ["ouvrir un commerce, un café, un restaurant ou une banque dans le centre de vie d'une zone industrielle"],
+     [SRC_REGLEMENT_ZONE]),
+    ("logement_gardien", OFFRE, None, "Logement du gardien ou du personnel sur un lot industriel",
+     ["logement de gardien", "logement du gardien", "logement de gardiennage", "loge de gardien", "loge du gardien",
+      "local de séjour du personnel", "locaux de séjour du personnel", "studio du personnel", "studios du personnel"],
+     ["construire une loge de gardien ou des studios pour le personnel indispensable sur un lot industriel"],
+     [SRC_REGLEMENT_ZONE]),
+    ("bureaux_sur_lot", OFFRE, None, "Bureaux sur un lot industriel",
+     ["bureaux de l'usine", "bureaux sur le lot"],
+     ["construire des bureaux sur un lot industriel, à côté de l'usine"], [SRC_REGLEMENT_ZONE]),
+    ("demarches_afi", OFFRE, None, "Démarches et services de l'AFI", [],
+     ["démarches auprès de l'AFI pour acheter un lot", "documents à fournir et frais pour acheter un lot à l'AFI",
+      "attestation de situation foncière d'un lot", "attestation de mainlevée", "titre foncier du lot",
+      "attestation d'insertion d'hypothèque pour un prêt bancaire", "acte de précision ou contrat final",
+      "copie conforme du contrat", "vente aux enchères de lots", "autorisation de vente pour une société de leasing",
+      "demande d'acquisition d'un lot", "délai pour construire après l'achat d'un lot"], [SRC_SERVICES_AFI]),
+    ("investissement_industriel", OFFRE, None, "Investissement industriel en Tunisie", [],
+     ["incitations, subventions et avantages pour investir dans un projet industriel en Tunisie",
+      "organismes d'investissement : APII, TIA, FIPA, APIA", "créer une usine ou un projet industriel en Tunisie"],
+     [SRC_LOI_AFI]),
+    ("zones_industrielles", OFFRE, None, "Zones industrielles de l'AFI", [],
+     ["zones industrielles de l'AFI : équipements, électricité, eau, distances au port et à l'autoroute, cahier des "
+      "charges"], [SRC_ACTIVITE_AFI]),
+    # ---- hors de l'offre
+    ("logement", HORS, "logement", "Logement d'habitation",
+     ["logement", "logements", "appartement", "appartements", "maison", "maisons", "villa", "villas", "duplex",
+      "triplex", "habitation", "habitations", "logement d'habitation", "résidence secondaire", "immeuble d'habitation",
+      "terrain à bâtir", "terrains à bâtir", "terrain constructible", "lotissement résidentiel", "terrain résidentiel",
+      "lot résidentiel", "logement social", "chambre à louer", "colocation", "maison de vacances",
+      "location saisonnière", "logement étudiant"],
+     ["acheter ou louer un appartement, une maison ou une villa pour y habiter",
+      "logement d'habitation, résidence, location d'un appartement meublé",
+      "terrain à bâtir pour construire sa maison"], [SRC_REGLEMENT_ZONE, SRC_LOI_AFI]),
+    ("terre_agricole", HORS, "agricole", "Terre agricole",
+     ["terrain agricole", "terrains agricoles", "terre agricole", "terres agricoles", "parcelle agricole",
+      "exploitation agricole", "oliveraie", "verger", "terre à cultiver", "terrain pour l'agriculture",
+      # attestées dans les textes de l'AFI (https://www.afi.nat.tn/شركاؤنا/ : « الأراضي الفلاحية التابعة للدولة ») ;
+      # plus longues que « أرض » (lot, lexique) : elles l'emportent
+      ("الأراضي الفلاحية", "ar"), ("أراضي فلاحية", "ar"), ("أرض فلاحية", "ar")],
+     ["acheter ou louer une terre agricole, une ferme ou un verger pour cultiver"],
+     [SRC_LOI_AFI, Literal("https://www.afi.nat.tn/شركاؤنا/ (forme arabe attestée)")]),
+    ("emploi", HORS, "emploi", "Emploi et recrutement",
+     ["offre d'emploi", "offres d'emploi", "chercher un emploi", "cherche un emploi", "chercher du travail",
+      "cherche du travail", "demande d'emploi", "recrutement à l'AFI", "travailler à l'AFI", "emploi à l'AFI",
+      "postuler", "envoyer mon cv", "stage de fin d'études"],
+     ["chercher un emploi, un travail ou un stage ; envoyer son CV ; recrutement"], [SRC_LOI_AFI]),
+    # ---- expressions qui contiennent un mot de bien sans en demander un
+    ("maison_mere", NEUTRE, None, "Maison mère d'une société", ["maison mère", "société mère"], [], []),
+    # repères de sens seulement (aucune forme) : un message de conversation ou d'un autre sujet n'est jamais
+    # rapproché d'un bien hors de l'offre (« merci beaucoup » n'est pas une demande de logement)
+    ("conversation_autres_sujets", NEUTRE, None, "Conversation et autres sujets", [],
+     ["bonjour", "merci beaucoup", "au revoir", "d'accord", "oui", "non", "je n'ai pas compris", "qui es-tu ?",
+      "peux-tu répéter ?", "recette de cuisine", "la météo de demain", "un match de football", "la politique",
+      "écris-moi un poème", "traduis ce texte", "quelle heure est-il ?"], []),
+]
+
 
 def slug(s):
     import unicodedata
@@ -296,6 +392,25 @@ def main():
         abox.add((n, RDF.type, DAL.NatureProjet))
         lab(abox, n, fr)
 
+    # ---------------- Portée de l'offre de l'AFI (filtre d'entrée et de sortie, dalila/traitement/portee.py)
+    n_portee = 0
+    for ident, classe, motif, titre, formes, descriptions, sources in PORTEE:
+        n = D[f"portee/{ident}"]
+        abox.add((n, RDF.type, classe))
+        lab(abox, n, titre)
+        if ident in NOTES_PORTEE:   # ce que la réponse doit dire, donné au modèle comme une donnée
+            abox.add((n, RDFS.comment, Literal(NOTES_PORTEE[ident], lang="fr")))
+        for f in formes:   # « forme » (français) ou (forme, langue) pour une forme attestée dans une autre langue
+            f, lg = (f, "fr") if isinstance(f, str) else f
+            abox.add((n, SKOS.altLabel, Literal(f, lang=lg)))
+        for d in descriptions:
+            abox.add((n, DCTERMS.description, Literal(d, lang="fr")))
+        for s in sources:
+            abox.add((n, DCTERMS.source, s))
+        if motif:
+            abox.add((n, DAL.motifPortee, Literal(motif)))
+        n_portee += 1
+
     # ---------------- Lexique : formes attestées seulement (les autres vont dans « a-valider »)
     lexique = json.load(open(LEXIQUE / "lexique_tunisien.json", encoding="utf-8"))["concepts"]
     CIBLE = {  # concept du lexique -> concept du graphe (correction G5 : usine -> nature du projet, papiers -> pièce)
@@ -413,7 +528,7 @@ def main():
             langs.setdefault(o.language or "-", [0, 0, 0])[["lexique", "a-valider", "core+abox"].index(gname)] += 1
     rapport = {"genere_le": datetime.datetime.now().isoformat(timespec="minutes"),
                "triplets": {"core": len(core), "abox": len(abox), "lexique": len(lex), "a-valider": len(aval)},
-               "activites_nomenclature_APII": n_act, "etapes": n_etapes, "pieces": n_pieces, "frais": n_frais,
+               "activites_nomenclature_APII": n_act, "portee": n_portee, "etapes": n_etapes, "pieces": n_pieces, "frais": n_frais,
                "libelles_par_langue_[lexique,a-valider,core+abox]": langs,
                "shacl_conforme": conforme, "shacl_rapport": rapport_txt[:3000] if not conforme else "",
                "owlrl_erreurs": erreurs[:10], "requetes_sparql_oxigraph": reqs,

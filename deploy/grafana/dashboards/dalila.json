@@ -1,0 +1,1017 @@
+{
+ "uid": "dalila-supervision",
+ "title": "Dalila : supervision",
+ "tags": [
+  "dalila"
+ ],
+ "editable": false,
+ "timezone": "browser",
+ "refresh": "1m",
+ "schemaVersion": 39,
+ "version": 1,
+ "graphTooltip": 1,
+ "time": {
+  "from": "now-7d",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "Questions",
+   "description": "Messages reçus (réponses de l'agent et de l'étude guidée).",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 3,
+    "x": 0,
+    "y": 0
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT COUNT(*) AS valeur FROM v_suivi_tours WHERE $__timeFilter(created_at)"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "decimals": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "—"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Conversations",
+   "description": "",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 3,
+    "x": 3,
+    "y": 0
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT COUNT(DISTINCT session_id) AS valeur FROM v_suivi_tours WHERE $__timeFilter(created_at)"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "decimals": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "—"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Temps médian",
+   "description": "Moitié des réponses de l'agent en moins de ce temps.",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 3,
+    "x": 6,
+    "y": 0
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT MAX(p) / 1000 AS valeur FROM (SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY latence_ms) OVER () AS p FROM v_suivi_tours WHERE $__timeFilter(created_at) AND source IN ('dalila', 'repli') AND latence_ms > 0) x"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "decimals": 1,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 25
+       },
+       {
+        "color": "red",
+        "value": 35
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "—"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "95 % en moins de",
+   "description": "BNF2 : toute réponse écrite en 35 s au plus.",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 3,
+    "x": 9,
+    "y": 0
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT MAX(p) / 1000 AS valeur FROM (SELECT PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY latence_ms) OVER () AS p FROM v_suivi_tours WHERE $__timeFilter(created_at) AND source IN ('dalila', 'repli') AND latence_ms > 0) x"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "decimals": 1,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 25
+       },
+       {
+        "color": "red",
+        "value": 35
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "—"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Réponses ancrées",
+   "description": "BNF1 : réponses dont chaque chiffre, lien et balise vient d'un outil ; le reste est la réponse de repli.",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 3,
+    "x": 12,
+    "y": 0
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT 100 * SUM(garde_faits IN ('ancre', 'mixte')) / NULLIF(SUM(garde_faits IN ('ancre', 'mixte', 'repli', 'sortie_bloquee')), 0) AS valeur FROM v_suivi_tours WHERE $__timeFilter(created_at)"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "decimals": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 80
+       },
+       {
+        "color": "green",
+        "value": 90
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "—"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Avis utiles",
+   "description": "Part des 👍 parmi les avis donnés par les visiteurs.",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 3,
+    "x": 15,
+    "y": 0
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT 100 * SUM(avis = 1) / NULLIF(COUNT(avis), 0) AS valeur FROM v_suivi_tours WHERE $__timeFilter(created_at)"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "decimals": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 60
+       },
+       {
+        "color": "green",
+        "value": 80
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "—"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Sans réponse fiable",
+   "description": "Questions gardées pour l'AFI (administration, « Questions mal traitées »).",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 3,
+    "x": 18,
+    "y": 0
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT COUNT(*) AS valeur FROM v_suivi_besoins WHERE $__timeFilter(created_at)"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "decimals": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "—"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 8,
+   "type": "stat",
+   "title": "Sources en erreur",
+   "description": "Aujourd'hui (pas selon la période) : pages et documents en erreur au dernier contrôle.",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 3,
+    "x": 21,
+    "y": 0
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT COALESCE(SUM(en_erreur), 0) AS valeur FROM v_suivi_sources"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "decimals": 0,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "—"
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   }
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "Temps de réponse de l'agent",
+   "description": "Ligne rouge : la limite de 35 s (BNF2).",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 4
+   },
+   "interval": "10m",
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT DISTINCT t AS time, PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY latence_ms) OVER (PARTITION BY t) / 1000 AS `médiane`, PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY latence_ms) OVER (PARTITION BY t) / 1000 AS `95 %` FROM (SELECT $__timeGroup(created_at, $__interval) AS t, latence_ms FROM v_suivi_tours WHERE $__timeFilter(created_at) AND source IN ('dalila', 'repli') AND latence_ms > 0) x ORDER BY 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "drawStyle": "line",
+      "fillOpacity": 10,
+      "lineWidth": 2,
+      "pointSize": 4,
+      "showPoints": "auto",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none"
+      },
+      "thresholdsStyle": {
+       "mode": "line+area"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 35
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Questions reçues",
+   "description": "",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 4
+   },
+   "interval": "10m",
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT $__timeGroupAlias(created_at, $__interval), SUM(garde_faits IN ('ancre', 'mixte')) AS `ancrées`, SUM(garde_faits = 'repli') AS `repli`, SUM(garde_faits = 'etude') AS `étude de projet`, SUM(garde_faits IN ('hors_offre', 'sortie_bloquee')) AS `hors de l'offre de l'AFI` FROM v_suivi_tours WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "drawStyle": "bars",
+      "fillOpacity": 70,
+      "lineWidth": 2,
+      "pointSize": 4,
+      "showPoints": "auto",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "normal"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 11,
+   "type": "bargauge",
+   "title": "Langue des questions",
+   "description": "Langue reconnue par la détection (CAMeLBERT pour l'arabe, n-grammes pour l'écriture latine).",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 0,
+    "y": 12
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT CASE langue WHEN 'fr' THEN 'français' WHEN 'en' THEN 'anglais' WHEN 'ar' THEN 'arabe' WHEN 'tn' THEN 'tunisien' WHEN 'de' THEN 'allemand' WHEN 'tr' THEN 'turc' ELSE COALESCE(langue, '?') END AS langue, COUNT(*) AS questions FROM v_suivi_tours WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 2 DESC"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "min": 0,
+     "color": {
+      "mode": "continuous-BlPu"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [],
+     "fields": "",
+     "values": true
+    },
+    "orientation": "horizontal",
+    "displayMode": "gradient",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "id": 12,
+   "type": "bargauge",
+   "title": "Outils appelés",
+   "description": "« rappel : outil d'abord » : le modèle a voulu répondre sans données, le harnais l'a renvoyé aux outils.",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 8,
+    "y": 12
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT CASE WHEN outil LIKE '(rappel%' THEN 'rappel : outil d''abord' ELSE outil END AS outil, COUNT(*) AS appels FROM v_suivi_outils WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 2 DESC"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "min": 0,
+     "color": {
+      "mode": "continuous-BlPu"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [],
+     "fields": "",
+     "values": true
+    },
+    "orientation": "horizontal",
+    "displayMode": "gradient",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "id": 13,
+   "type": "bargauge",
+   "title": "Raisons du repli",
+   "description": "Pourquoi une question n'a pas eu de réponse fiable (délai, réponse non ancrée, erreur).",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 16,
+    "y": 12
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT raison, COUNT(*) AS questions FROM v_suivi_besoins WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 2 DESC"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "min": 0,
+     "color": {
+      "mode": "continuous-BlPu"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [],
+     "fields": "",
+     "values": true
+    },
+    "orientation": "horizontal",
+    "displayMode": "gradient",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left"
+   }
+  },
+  {
+   "id": 14,
+   "type": "timeseries",
+   "title": "Avis des visiteurs",
+   "description": "",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 0,
+    "y": 20
+   },
+   "interval": "10m",
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT $__timeGroupAlias(created_at, '1d'), SUM(avis = 1) AS `utile`, SUM(avis = 0) AS `pas utile` FROM v_suivi_tours WHERE $__timeFilter(created_at) AND avis IS NOT NULL GROUP BY 1 ORDER BY 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "drawStyle": "bars",
+      "fillOpacity": 70,
+      "lineWidth": 2,
+      "pointSize": 4,
+      "showPoints": "auto",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "normal"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 15,
+   "type": "table",
+   "title": "Apprentissage contrôlé",
+   "description": "Décisions du cycle hebdomadaire (dalila.sources.hebdo) ; le détail est dans /admin/, « Apprentissage ».",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 6,
+    "x": 8,
+    "y": 20
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT CASE sorte WHEN 'synonyme' THEN 'synonymes d''activités' WHEN 'alias_lieu' THEN 'noms de lieux' ELSE sorte END AS sorte, SUM(decision = 'publie' AND revoked_at IS NULL) AS `publiés, actifs`, SUM(decision = 'rejete') AS `rejetés`, SUM(revoked_at IS NOT NULL) AS `annulés` FROM v_suivi_apprentissage WHERE $__timeFilter(created_at) GROUP BY 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "cellOptions": {
+       "type": "auto"
+      }
+     },
+     "noValue": "aucune"
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   }
+  },
+  {
+   "id": 16,
+   "type": "table",
+   "title": "Sources en erreur",
+   "description": "Contrôle hebdomadaire des pages et documents cités (dalila.sources.hebdo).",
+   "datasource": {
+    "type": "mysql",
+    "uid": "dalila-db"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 10,
+    "x": 14,
+    "y": 20
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "dalila-db"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT url AS source, derniere_erreur AS erreur, last_error_at AS `en erreur le`, last_ok_at AS `dernier succès` FROM v_suivi_sources WHERE en_erreur ORDER BY last_error_at DESC LIMIT 50"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "cellOptions": {
+       "type": "auto"
+      }
+     },
+     "noValue": "aucune"
+    },
+    "overrides": []
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   }
+  }
+ ],
+ "description": "Rapidité, fiabilité et usage de l'agent (aucun texte des visiteurs : vues v_suivi_*)."
+}

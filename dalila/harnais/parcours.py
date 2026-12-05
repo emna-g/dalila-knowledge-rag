@@ -128,6 +128,8 @@ def _index():
 
 
 INDEX = _index()
+# une surface ou un montant écrits (nombre et unité) : un critère de recherche, jamais une activité de projet
+CRITERE = re.compile(r"\d[\d\s.,]*\s*(?:m²|m2|م²|م2|متر|ha\b|hectares?|dt\b|tnd|dinars?|دينار|mdt|millions?)", re.I)
 PASSER = {_norm(T[k][lg]) for k in ("peu_importe", "passer") for lg in LANGUES}
 QUESTIONS = {etape: {_norm(T[etape][lg])[:40] for lg in LANGUES} for etape in ("zone", "surface", "budget", "proximite",
                                                                            "activite")}
@@ -168,7 +170,7 @@ def lignes_du_harnais(texte):
 
 def etat(echanges, lieux_de=None):
     """echanges : [(role, texte)] de la conversation, message courant compris (dernier). lieux_de(texte) -> [(type, nom)]
-    (résolveur de lieux). -> {"lieu", "zone", "surface", "budget", "proximite", "activite", "etude"} : valeur choisie,
+    (résolveur de lieux), ou [(type, nom, ressemblance)]. -> {"lieu", "zone", "surface", "budget", "proximite", "activite", "etude"} : valeur choisie,
     « passe », ou absent. Un nouveau gouvernorat ou une nouvelle région nommés recommencent le parcours."""
     e, question = {}, None
     for role, texte in echanges:
@@ -177,6 +179,12 @@ def etat(echanges, lieux_de=None):
             continue
         n = _norm(texte)
         lieux = lieux_de(texte) if lieux_de and len(n) <= 100 else []
+        # avec une surface ou un montant, seul un nom de lieu exact change de lieu : vu le 2026-11-29, « akther men
+        # 5000 m2 » (plus de 5000 m²) lu comme la zone MAKTHER (ressemblance 0,92)
+        lieux = [l[:2] for l in lieux if len(l) < 3 or l[2] >= 1.0 or not CRITERE.search(n)]
+        # un lieu autre que celui du parcours en cours (nouveau gouvernorat ou région, autre zone)
+        autre_lieu = any(nom != e.get("lieu") if t in ("gouvernorat", "region") else nom != e.get("zone")
+                         for t, nom in lieux)
         if n in INDEX:
             etape, valeur = INDEX[n]
             e[etape] = valeur
@@ -184,10 +192,12 @@ def etat(echanges, lieux_de=None):
             e["fiche"] = zone_de_la_fiche(texte)
         elif n in PASSER and question:
             e[question] = "passe"
-        elif question == "activite":
-            e["activite"] = texte.strip()[:200]
         elif question == "zone" and any(t == "zone" for t, _ in lieux):   # « Om Laatham Sidi Bouzid » : une zone,
             e["zone"] = next(nom for t, nom in lieux if t == "zone")      # pas un nouveau gouvernorat
+        elif question == "activite" and not autre_lieu and not CRITERE.search(n):
+            # vu le 2026-11-29 : « Je cherche un lot de plus de 5000 m² à Bizerte » et « Finalement je veux plus de
+            # 5000 m² », écrits après la question de l'activité, pris pour l'activité (guide de projet sur Sfax)
+            e["activite"] = texte.strip()[:200]
         elif lieux and any(t in ("gouvernorat", "region") for t, _ in lieux):
             e = {"lieu": next(nom for t, nom in lieux if t in ("gouvernorat", "region"))}   # nouveau parcours
         elif lieux and any(t == "zone" for t, _ in lieux):

@@ -94,6 +94,21 @@ acte de précision ou contrat final : 150 DT ; copie conforme : 15 DT par copie.
 - Jeu de test surtout en français (49 questions sur 57) : allemand et turc vérifiés à la main
   seulement.
 - Ajustement du modèle en cours (Kaggle) : adopté seulement s'il fait mieux au même banc d'essai.
+- **Portée de l'offre de l'AFI** (filtre d'entrée et de sortie, `eval/reports/portee.md`) : aucun refus à tort sur
+  152 messages étiquetés, mais 11 demandes hors de l'offre sur 53 ne sont pas reconnues par le filtre : tunisien en
+  arabizi et en lettres arabes (« n7eb chi9a », « nlawej 3la dar », « ard fle7ia »), turc (« daire », « ev », « tarım
+  arazisi »), « Ackerland », « F3 ». Elles restent au modèle (hors_sujet) et au filtre de sortie. Raisons : aucune forme
+  tunisienne ou turque du logement n'est attestée (le graphe n'en ajoute pas sans source ; « dar » a d'autres sens), et
+  « منزل » (maison) commence des noms de lieux (منزل بورقيبة) : il n'est pas un libellé. À compléter par des formes
+  attestées (conversations relues, apprentissage contrôlé).
+- **Suites de conversation** (« et à Bizerte ? » après un appartement) : la demande en cours est retrouvée dans la
+  conversation et dans le journal de la session (docs/decisions.md). Il reste deux limites :
+  - elle n'est retrouvée que si le premier message était reconnu par le filtre. Une suite d'une demande en arabizi non
+    reconnue (« n7eb chi9a ») reste jugée seule ;
+  - le journal de la session ne couvre que la dernière heure (choix : une ancienne conversation ne pèse pas sur une
+    nouvelle). Il repose sur le `session_id`, un identifiant tiré au hasard par la page à l'ouverture de la discussion
+    (ni compte, ni cookie) : nos deux interfaces l'envoient à chaque message ; un autre client qui l'omet n'a que la
+    conversation qu'il envoie.
 
 ## 8. Voix
 

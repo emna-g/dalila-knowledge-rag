@@ -50,3 +50,12 @@ shp:PasDeChiffresMetier a sh:NodeShape ; sh:targetSubjectsOf dal:idAFI ;
   sh:sparql [ sh:message "Propriété chiffrée interdite dans le graphe (prix, statut, distance, surface)." ;
     sh:select """SELECT $this WHERE { $this ?p ?o .
       FILTER(REGEX(STR(?p), "prix|statut|disponib|distance|km|surface_m2|surfaceM2", "i")) }""" ] .
+
+# Portée de l'offre de l'AFI : chaque entrée (ce que l'AFI propose ou ne propose pas) a un libellé français et une
+# source ; une entrée hors de l'offre a un motif, qui choisit la réponse écrite par le harnais.
+shp:Portee a sh:NodeShape ; sh:targetClass dal:OffreAFI , dal:HorsOffreAFI ;
+  sh:property [ sh:path dcterms:source ; sh:minCount 1 ] ;
+  sh:property [ sh:path skos:prefLabel ; sh:qualifiedValueShape [ sh:languageIn ( "fr" ) ] ; sh:qualifiedMinCount 1 ] .
+shp:HorsOffre a sh:NodeShape ; sh:targetClass dal:HorsOffreAFI ;
+  sh:property [ sh:path dal:motifPortee ; sh:minCount 1 ; sh:maxCount 1 ;
+                sh:in ( "logement" "agricole" "emploi" ) ] .

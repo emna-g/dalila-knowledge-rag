@@ -75,4 +75,38 @@ services:
       preparer: {condition: service_completed_successfully}
     restart: unless-stopped
 
-volumes: {base: {}, ollama: {}, modeles: {}, graphe: {}}
+  # supervision (docs/supervision.md) : http://127.0.0.1:3000/ ; lit seulement les vues v_suivi_* (compte dalila_suivi)
+  grafana:
+    image: grafana/grafana-oss:12.0.0
+    environment:
+      SUIVI_BASE: db:3306
+      DB_SUIVI_PASSWORD: ${DB_SUIVI_PASSWORD:?mettre DB_SUIVI_PASSWORD dans .env}
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?mettre GRAFANA_ADMIN_PASSWORD dans .env}
+      GF_SECURITY_DISABLE_GRAVATAR: "true"          # rien n'est demandé à l'extérieur :
+      GF_ANALYTICS_REPORTING_ENABLED: "false"       #   ni statistiques d'usage envoyées à Grafana Labs,
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"       #   ni recherche de mises à jour,
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_ANALYTICS_FEEDBACK_LINKS_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"            #   ni fil d'actualités,
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"        #   ni extensions téléchargées au démarrage,
+      GF_PLUGINS_PLUGIN_ADMIN_ENABLED: "false"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"        #   ni instantanés publiés sur snapshots.raintank.io
+      GF_PUBLIC_DASHBOARDS_ENABLED: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"            # connexion obligatoire, pas d'inscription
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/dalila.json
+      GF_SMTP_ENABLED: ${GF_SMTP_ENABLED:-false}    # courriel des alertes : seulement un serveur local (facultatif)
+      GF_SMTP_HOST: ${GF_SMTP_HOST:-}
+      GF_SMTP_FROM_ADDRESS: ${GF_SMTP_FROM_ADDRESS:-}
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      preparer: {condition: service_completed_successfully}   # le compte dalila_suivi existe
+    restart: unless-stopped
+
+volumes: {base: {}, ollama: {}, modeles: {}, graphe: {}, grafana: {}}

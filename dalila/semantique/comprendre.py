@@ -22,7 +22,8 @@ MOTS_VIDES = set("de la le les des du d l un une et a au aux en dans pour par su
 def norm(t):
     t = unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode() if re.search(r"[A-Za-zÀ-ÿ]", t or "") \
         else (t or "")
-    return re.sub(r"[^\w؀-ۿ]+", " ", t.lower()).strip()
+    # la ponctuation arabe (، ؛ ؟ ٪ ۔) est dans le bloc arabe : séparée comme les autres (vu : « بنزرت؟ » non reconnu)
+    return re.sub(r"[^\w؀-ۿ]+|[،؛؟٪٫٬۔]+", " ", t.lower()).strip()
 
 
 class Comprendre:

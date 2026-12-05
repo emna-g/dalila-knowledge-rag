@@ -14,6 +14,7 @@ from dalila.traitement.projet import EntreeProjet, conseiller
 from dalila.traitement.lieux import EntreeLieu, resoudre_lieu
 from dalila.traitement.lots import EntreeLots, chercher_lots
 from dalila.traitement.passages import EntreePassages, chercher_passages
+from dalila.traitement.portee import EntreePortee, verifier_portee
 from dalila.traitement.services import EntreeDemarche, demarche
 from dalila.traitement.zones import (EntreeFiche, EntreeListeZones, EntreeProximite, fiche_zone, lister_zones,
                                      zones_proches)
@@ -24,6 +25,11 @@ OUTILS = {
                         "Relie les mots de la question (toutes langues, tunisien et arabizi compris) aux concepts de "
                         "l'ontologie : lieux, lots, secteurs, commodités, démarches, incitations, organismes, services de "
                         "l'AFI. Donne aussi les services reconnus, à passer à l'outil demarche."),
+    "verifier_portee": (verifier_portee, EntreePortee,
+                        "Le message demande-t-il un bien ou un service que l'AFI propose (lot, bâtiment industriel, "
+                        "démarche…) ou non (logement, terre agricole, emploi) ? Catalogue sourcé du graphe, par les "
+                        "libellés puis par le sens. Appelé par le harnais avant le modèle et sur sa réponse ; caché au "
+                        "modèle."),
     "conseiller": (conseiller, EntreeProjet,
                    "Pour un projet décrit par le visiteur : guide complet et sourcé. Activité de la nomenclature et "
                    "secteur, organisme compétent (selon le montant s'il est donné), jusqu'à 3 zones avec des lots de la "

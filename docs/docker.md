@@ -8,8 +8,8 @@ le modèle de l'agent et ceux de la voix et de la recherche tiennent ensemble en
 ## 1. Une fois
 
 1. Cloner le dépôt, se placer à sa racine.
-2. `.env` : copier `.env.example` en `.env` et remplir les trois mots de passe (`DB_ROOT_PASSWORD`, `DB_RO_PASSWORD`,
-   `DB_RW_PASSWORD` ; au choix, ils ne servent que sur la machine). Jamais dans git.
+2. `.env` : copier `.env.example` en `.env` et remplir les cinq mots de passe (`DB_ROOT_PASSWORD`, `DB_RO_PASSWORD`,
+   `DB_RW_PASSWORD`, `DB_SUIVI_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` ; au choix, ils ne servent que sur la machine). Jamais dans git.
 3. `donnees/` : y mettre ces **trois fichiers**, reçus d'un membre de l'équipe par un moyen privé (jamais dans git ni
    dans l'image : le dépôt est public, la base contient les tables de l'AFI, dont les noms des acquéreurs) :
 
@@ -59,8 +59,10 @@ que le service est prêt.
 | `ollama` | le modèle de l'agent : installe le modèle ajusté de `donnees/` au premier démarrage, et refuse de démarrer s'il manque. |
 | `preparer` | une fois par lancement, puis s'arrête : tables, vues et comptes (`migrer`), textes à citer (`charger`), vecteurs manquants, graphe, modèles. Chaque étape déjà faite est sautée. |
 | `dalila` | l'API (`/carte/chatbot`, `/carte/voix/…`, `/carte/etude`, `/carte/demande`, `/sante`), l'interface de la carte (`/`) et l'administration (`/admin/`), sur le port 8000. |
+| `grafana` | la supervision technique sur http://127.0.0.1:3000/ : temps de réponse, réponses ancrées, langues, outils, sources, alertes (docs/supervision.md). Lit seulement les vues `v_suivi_*`, jamais le texte des visiteurs. |
 
-Volumes : `base` (MariaDB), `ollama` (modèle de l'agent), `modeles` (modèles téléchargés), `graphe` (graphe construit).
+Volumes : `base` (MariaDB), `ollama` (modèle de l'agent), `modeles` (modèles téléchargés), `graphe` (graphe construit),
+`grafana` (comptes et état des alertes de Grafana).
 
 ## 4. Commandes utiles
 

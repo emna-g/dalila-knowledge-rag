@@ -1,12 +1,13 @@
 {
- "genere_le": "2026-11-28T16:12",
+ "genere_le": "2026-12-05T16:06",
  "triplets": {
-  "core": 249,
-  "abox": 13201,
+  "core": 273,
+  "abox": 13688,
   "lexique": 319,
   "a-valider": 417
  },
  "activites_nomenclature_APII": 484,
+ "portee": 14,
  "etapes": 44,
  "pieces": 78,
  "frais": 5,
@@ -14,7 +15,7 @@
   "fr": [
    137,
    0,
-   823
+   993
   ],
   "en": [
    24,
@@ -24,7 +25,7 @@
   "ar": [
    10,
    54,
-   73
+   76
   ],
   "aeb-Arab": [
    35,
@@ -218,6 +219,26 @@
     [
      "\"TIA\"",
      "\"Jendouba El IRTIYEH\"@fr"
+    ]
+   ]
+  },
+  "12_portee": {
+   "nb_resultats": 5,
+   "exemple": [
+    [
+     "<https://afi.nat.tn/ontology/dalila/donnees/portee/emploi>",
+     "\"emploi\"",
+     "\"https://www.afi.nat.tn/fr/cadre-juridique/ (loi de création de l'AFI, article 2 : lots et bâtiments industriels « destinés à la vente ou à la location »)\""
+    ],
+    [
+     "<https://afi.nat.tn/ontology/dalila/donnees/portee/logement>",
+     "\"logement\"",
+     "\"https://www.afi.nat.tn/fr/cadre-juridique/ (loi de création de l'AFI, article 2 : lots et bâtiments industriels « destinés à la vente ou à la location »)\""
+    ],
+    [
+     "<https://afi.nat.tn/ontology/dalila/donnees/portee/logement>",
+     "\"logement\"",
+     "\"base AFI afi.sql, chatbot_connaissances id 89 (règlement d'urbanisme type : cahier des charges de la ZI de Jendouba – El Irtiyeh, 2024 ; habitations interdites, sauf logement de gardiennage et locaux de séjour du personnel ; centre de vie : commerces, cafés, banques)\""
     ]
    ]
   }

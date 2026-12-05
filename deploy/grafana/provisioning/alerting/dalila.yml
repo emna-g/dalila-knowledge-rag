@@ -1,0 +1,103 @@
+# Alertes de la supervision (docs/supervision.md). Visibles dans Grafana (Alertes) ; envoyées par courriel seulement si
+# un serveur de courriel local est configuré (GF_SMTP_* dans .env) et l'adresse mise dans le point de contact.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: dalila
+    folder: Dalila
+    interval: 5m
+    rules:
+      - uid: dalila-temps-reponse
+        title: "Réponses trop lentes (BNF2 : 35 s)"
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "Sur la dernière heure, 5 % des réponses de l'agent ou plus ont pris plus de 35 s."
+          description: "Vérifier la charge du processeur (docker stats) et qu'Ollama garde le modèle en mémoire."
+        labels: {gravite: haute}
+        data:
+          - refId: A
+            relativeTimeRange: {from: 3600, to: 0}
+            datasourceUid: dalila-db
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT COALESCE(MAX(p), 0) / 1000 AS valeur FROM (SELECT PERCENTILE_CONT(0.95) WITHIN GROUP
+                (ORDER BY latence_ms) OVER () AS p FROM v_suivi_tours WHERE created_at > NOW() - INTERVAL 1 HOUR
+                AND source IN ('dalila', 'repli') AND latence_ms > 0) x
+          - refId: C
+            relativeTimeRange: {from: 3600, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [35]}
+
+      - uid: dalila-repli
+        title: "Trop de réponses de repli (BNF1)"
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "Sur la dernière heure, plus de 30 % des réponses (au moins 5) ont été remplacées par le repli."
+          description: "Voir « Raisons du repli » dans le tableau de bord, et /admin/, « Questions mal traitées »."
+        labels: {gravite: moyenne}
+        data:
+          - refId: A
+            relativeTimeRange: {from: 3600, to: 0}
+            datasourceUid: dalila-db
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT IF(COUNT(*) >= 5, 100 * SUM(garde_faits = 'repli') / COUNT(*), 0) AS valeur
+                FROM v_suivi_tours WHERE created_at > NOW() - INTERVAL 1 HOUR AND garde_faits IN ('ancre', 'repli')
+          - refId: C
+            relativeTimeRange: {from: 3600, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [30]}
+
+      - uid: dalila-sources
+        title: "Sources citées en erreur"
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "Au dernier contrôle hebdomadaire, des pages ou documents cités par Dalila n'ont pas répondu."
+          description: "Liste dans le tableau de bord (« Sources en erreur ») et dans le rapport de dalila.sources.hebdo."
+        labels: {gravite: basse}
+        data:
+          - refId: A
+            relativeTimeRange: {from: 3600, to: 0}
+            datasourceUid: dalila-db
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: SELECT COALESCE(SUM(en_erreur), 0) AS valeur FROM v_suivi_sources
+          - refId: C
+            relativeTimeRange: {from: 3600, to: 0}
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}

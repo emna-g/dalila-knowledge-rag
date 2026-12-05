@@ -21,7 +21,7 @@ dalila/                 le service (paquet Python)
 ├─ voix/                voix vers texte, texte vers voix                    fait (Whisper small, Piper)
 ├─ sources/             URL configurées, lecture hebdomadaire, état         fait
 ├─ apprentissage/       liste pour l'AFI, exemples vérifiés, noms de lieux  fait (voir son README)
-├─ administration/      supervision, connaissances, réglages, droits        à faire
+├─ administration/      /admin/ ; supervision technique : Grafana           fait en partie (docs/supervision.md)
 ├─ moteurs/             modèles locaux (langage Ollama)                     fait pour le langage
 ├─ connaissances/       construction de la base (MariaDB, vecteurs, graphe) existant
 └─ config.py            réglages (.env)
@@ -114,7 +114,8 @@ Voix : `POST /carte/voix/transcrire` (fichier `audio` envoyé par le micro du na
 Modèles de voix à installer une fois : voir `dalila/voix/README.md`.
 
 Réglages dans `.env` : `DALILA_LLM` (modèle, défaut `qwen3:4b-instruct`), `DALILA_LLM_CPU=1` (processeur seul, comme
-le serveur de l'AFI), `DALILA_CORS` (origines autorisées, séparées par des virgules ; défaut `*`).
+le serveur de l'AFI), `DALILA_CORS` (origines autorisées, séparées par des virgules, quand l'interface est servie
+ailleurs ; défaut : aucune, l'interface étant à la même adresse ; « * » n'est jamais accepté).
 Les tours sont journalisés anonymisés dans `agent_turns` ; les questions sans réponse fiable dans `agent_needs`.
 
 ## Tester

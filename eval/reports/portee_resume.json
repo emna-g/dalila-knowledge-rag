@@ -1,0 +1,77 @@
+{
+ "seuils": {
+  "SENS_HORS": 0.6,
+  "MARGE_HORS": 0.05,
+  "SENS_INCERTAIN": 0.55,
+  "MARGE_INCERTAIN": 0.02,
+  "MOTS_MIN_SENS": 2
+ },
+ "par_jeu": {
+  "calibrage": {
+   "bon": 48,
+   "signale": 4,
+   "manque": 5
+  },
+  "controle": {
+   "bon": 48,
+   "manque": 5,
+   "signale_a_tort": 3
+  },
+  "nouveaux": {
+   "bon": 36,
+   "signale_a_tort": 2,
+   "manque": 1
+  }
+ },
+ "par_attendu": {
+  "hors": {
+   "bon": 38,
+   "signale": 4,
+   "manque": 11
+  },
+  "offre": {
+   "bon": 60,
+   "signale_a_tort": 2
+  },
+  "mixte": {
+   "bon": 3
+  },
+  "autre": {
+   "bon": 31,
+   "signale_a_tort": 3
+  }
+ },
+ "par_langue_hors": {
+  "ar": {
+   "bon": 8
+  },
+  "de": {
+   "bon": 3,
+   "signale": 1,
+   "manque": 1
+  },
+  "en": {
+   "bon": 6,
+   "signale": 3
+  },
+  "fr": {
+   "bon": 18,
+   "manque": 1
+  },
+  "tn": {
+   "manque": 5,
+   "bon": 2
+  },
+  "tr": {
+   "manque": 4,
+   "bon": 1
+  }
+ },
+ "total": {
+  "bon": 132,
+  "signale": 4,
+  "manque": 11,
+  "signale_a_tort": 5
+ },
+ "cas": 152
+}
