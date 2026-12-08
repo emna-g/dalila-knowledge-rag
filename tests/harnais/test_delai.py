@@ -62,9 +62,37 @@ def test_limite_depassee():
     assert r["source"] == "repli" and r["erreur"] == "délai dépassé" and not m.appels, r
 
 
+def test_modele_jamais_decharge():
+    """Aucun appel au modèle n'envoie son propre keep_alive : celui du serveur s'applique (OLLAMA_KEEP_ALIVE=-1). Vu le
+    2026-12-08 : « 30m » envoyé à chaque appel ; après 30 min sans question, modèle et lecture des consignes perdus,
+    question suivante au-delà de 40 s."""
+    import json
+    from dalila.moteurs import llm
+    corps = []
+
+    def urlopen(req, timeout=None):
+        corps.append(json.loads(req.data))
+        raise TimeoutError("essai")
+    garde = llm.urllib.request.urlopen
+    llm.urllib.request.urlopen = urlopen
+    try:
+        for modele in (llm.MODELE_LLM, "qwen3:4b-instruct"):   # modèle ajusté (/api/generate) et modèle de base (/api/chat)
+            for flux in (False, True):
+                try:
+                    llm.discuter([{"role": "user", "content": "Bonjour"}], modele=modele, arret_si_texte=flux)
+                except Exception:  # noqa: BLE001
+                    pass
+    finally:
+        llm.urllib.request.urlopen = garde
+    assert len(corps) == 4 and not any("keep_alive" in c for c in corps), corps
+    from dalila.config import RACINE
+    assert 'OLLAMA_KEEP_ALIVE: "-1"' in (RACINE / "docker-compose.yml").read_text(encoding="utf-8")
+
+
 if __name__ == "__main__":
     _prechauffer()
-    for f in (test_valeurs, test_appel_coupe_a_la_limite_dure, test_cible_depassee, test_limite_depassee):
+    for f in (test_valeurs, test_appel_coupe_a_la_limite_dure, test_cible_depassee, test_limite_depassee,
+              test_modele_jamais_decharge):
         t = time.time()
         f()
         print("ok", f.__name__, f"{time.time() - t:.1f} s")

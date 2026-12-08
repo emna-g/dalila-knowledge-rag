@@ -3,6 +3,25 @@
 Les choix en vigueur et leurs preuves (2026-11-26). Les décisions sur chaque donnée (prix, distance, lot…) sont dans
 [db/corrections/DESACCORDS.md](../db/corrections/DESACCORDS.md).
 
+## Le modèle reste chargé (2026-12-08)
+
+Vu : « explique moi la procedure à suivre pour avoir un lot », posée deux fois, a reçu le repli deux fois, à 40 s
+(`TimeoutError`).
+
+- **Cause :** le code envoyait `keep_alive: 30m` à chaque appel au modèle, ce qui remplaçait le réglage du serveur
+  (`OLLAMA_KEEP_ALIVE=-1` dans `docker-compose.yml`). Après 30 min sans question au modèle, Ollama le déchargeait, et sa
+  lecture des consignes et des outils (≈ 4 100 jetons) était perdue avec lui.
+- **Effet :** la question suivante payait le rechargement (≈ 12 s) et toute la relecture (37 s). Le préchauffage du
+  démarrage complet a pris 1 min 10 s, bien au-delà de la limite de 40 s.
+- **Correction :** `dalila/moteurs/llm.py` n'envoie plus de `keep_alive`, le réglage du serveur s'applique, et le
+  modèle reste chargé (`ollama ps` : « Forever »).
+  - Coût : 3,9 Go de mémoire en permanence, ce qui tient dans les 16 Go du serveur.
+  - Essai : `tests/harnais/test_delai.py`, `test_modele_jamais_decharge`.
+  - Après la correction : la même question est répondue en 31 à 33 s.
+- **Pour le repérer :** dans Grafana, panneau « Derniers tours à vérifier », un repli à 40 s alors que la portée et les
+  outils sont justes. Dans le journal d'Ollama, `loaded runners` à l'heure de la question, puis `tokens: text = 4 1xx`
+  suivi d'un appel d'environ 37 s.
+
 ## Délai de réponse : cible de 35 s, limite dure de 40 s (2026-12-05)
 
 Vu : « nheb naaml machrou3 tijeri fi sousse quelle est la procédure à suivre ». Le modèle avait appelé `demarche` et

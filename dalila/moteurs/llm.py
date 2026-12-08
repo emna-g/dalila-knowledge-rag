@@ -117,12 +117,14 @@ def discuter(messages, outils=None, modele=None, delai_s=60, temperature=0.0, je
                                 tools=outils or None, add_generation_prompt=True, bos_token="", eos_token="")
         if reponse_attendue:
             prompt += BLOC_VIDE
-        corps = {"model": modele, "prompt": prompt, "raw": True, "stream": arret_si_texte, "options": options,
-                 "keep_alive": "30m"}
+        # pas de keep_alive ici : celui du serveur s'applique (docker-compose : OLLAMA_KEEP_ALIVE=-1, modèle toujours
+        # chargé). Vu le 2026-12-08 : « 30m » envoyé à chaque appel le remplaçait ; après 30 min sans question, le
+        # modèle était déchargé avec sa lecture des consignes, et la question suivante dépassait 40 s (repli).
+        corps = {"model": modele, "prompt": prompt, "raw": True, "stream": arret_si_texte, "options": options}
         chemin = "/api/generate"
     else:
         corps = {"model": modele, "messages": messages, "stream": arret_si_texte, "think": False,
-                 "options": options, "keep_alive": "30m"}
+                 "options": options}
         if outils:
             corps["tools"] = outils
         chemin = "/api/chat"
